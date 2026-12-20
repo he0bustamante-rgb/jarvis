@@ -3,19 +3,29 @@ package com.jarvis.assistant.router
 import java.text.Normalizer
 
 /**
- * Turns what the speech recognizer heard (English, Hinglish in Roman letters, or Devanagari) into one plain,
+ * Turns what the speech recognizer heard (Spanish, English, Hinglish in Roman letters, or Devanagari) into one plain,
  * lower-case Roman form the command parser can match. Pure logic, no Android classes.
  */
 object Lexicon {
     private const val DEVANAGARI_DIGITS = "०१२३४५६७८९"
+    private val LATIN_MARKS = Regex("""[\u0300-\u036F]""")
     private val AM_PM = Regex("""\b([ap])\.\s?m\b\.?""")
     private val PUNCTUATION = Regex("""[^\p{L}\p{M}\p{N}:+\s]""")
-    private val LEADING_PHRASES = listOf("can you", "could you", "would you", "will you", "can u")
-    private val LEADING = setOf("hey", "hi", "ok", "okay", "jarvis", "please", "plz", "pls", "kindly", "zara", "jara", "mujhe")
-    private val TRAILING = setOf("please", "plz", "pls", "na", "yaar", "jaldi", "now", "abhi")
+    private val LEADING_PHRASES = listOf(
+        "can you", "could you", "would you", "will you", "can u",
+        "por favor", "me puedes", "me podrias", "oye jarvis", "hola jarvis", "oiga jarvis",
+    )
+    private val LEADING = setOf(
+        "hey", "hi", "ok", "okay", "jarvis", "please", "plz", "pls", "kindly", "zara", "jara", "mujhe",
+        "oye", "oiga", "puedes", "podrias",
+    )
+    private val TRAILING_PHRASES = listOf("por favor", "al tiro")
+    private val TRAILING = setOf("please", "plz", "pls", "na", "yaar", "jaldi", "now", "abhi", "porfavor", "ahora", "altiro")
 
-    /** Devanagari spellings are matched without nukta, so keys and input go through [devKey]. */
-    private fun devKey(s: String) = Normalizer.normalize(s, Normalizer.Form.NFD).replace("\u093C", "")
+    /** Devanagari spellings are matched without nukta; Latin accents are stripped so Spanish matches with or without tildes. */
+    private fun foldKey(s: String) = Normalizer.normalize(s, Normalizer.Form.NFD)
+        .replace("\u093C", "")
+        .replace(LATIN_MARKS, "")
 
     private val WORDS: Map<String, String> = mapOf(
         // verbs and helpers
@@ -49,11 +59,11 @@ object Lexicon {
         "फोटो" to "photos", "फोटोज" to "photos", "फोन" to "phone", "मैसेज" to "messages", "मैसेजेस" to "messages", "प्ले" to "play",
         "स्टोर" to "store", "नेटफ्लिक्स" to "netflix", "अमेज़न" to "amazon", "अमेजन" to "amazon", "पेटीएम" to "paytm", "फोनपे" to "phonepe",
         "ट्विटर" to "twitter", "स्नैपचैट" to "snapchat", "घड़ी" to "clock", "घडी" to "clock",
-    ).mapKeys { devKey(it.key) }
+    ).mapKeys { foldKey(it.key) }
 
-    /** Lower-case, no punctuation, Devanagari words and digits turned into Roman, single spaces. */
+    /** Lower-case, accent-folded, no punctuation, Devanagari words and digits turned into Roman, single spaces. */
     fun normalize(raw: String): String {
-        var t = devKey(raw.lowercase())
+        var t = foldKey(raw.lowercase())
         t = buildString(t.length) {
             for (c in t) {
                 val d = DEVANAGARI_DIGITS.indexOf(c)
@@ -65,7 +75,7 @@ object Lexicon {
         return t.split(Regex("\\s+")).filter { it.isNotEmpty() }.joinToString(" ") { WORDS[it] ?: it }
     }
 
-    /** [normalize] plus politeness words dropped from the start and end ("hey jarvis, can you open youtube please"). */
+    /** [normalize] plus politeness words dropped from the start and end ("hey jarvis, por favor abre youtube"). */
     fun clean(raw: String): String {
         val words = normalize(raw).split(' ').filter { it.isNotEmpty() }.toMutableList()
         var changed = true
@@ -75,12 +85,26 @@ object Lexicon {
             if (head2 in LEADING_PHRASES) {
                 repeat(2) { words.removeAt(0) }
                 changed = true
-            } else if (words.first() in LEADING) {
+            } else if (words.first() in LEADING && words.size > 1) {
+                words.removeAt(0)
+                changed = true
+            } else if (words.first() in LEADING && words.size == 1 && words.first() in setOf("hey", "hi", "ok", "okay", "jarvis", "please", "plz", "pls")) {
                 words.removeAt(0)
                 changed = true
             }
         }
-        while (words.isNotEmpty() && words.last() in TRAILING) words.removeAt(words.lastIndex)
+        var tailChanged = true
+        while (tailChanged && words.isNotEmpty()) {
+            tailChanged = false
+            val tail2 = words.takeLast(2).joinToString(" ")
+            if (words.size >= 3 && tail2 in TRAILING_PHRASES) {
+                repeat(2) { words.removeAt(words.lastIndex) }
+                tailChanged = true
+            } else if (words.last() in TRAILING) {
+                words.removeAt(words.lastIndex)
+                tailChanged = true
+            }
+        }
         return words.joinToString(" ")
     }
 

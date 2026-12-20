@@ -59,6 +59,9 @@ class PhoneAgent(
     /** What was asked and answered just before, so follow-ups ("and tell her I'll be late") make sense. */
     private var earlier = ""
 
+    private val es get() = ReplyLanguage.isSpanish(settings.speechLanguage)
+    private fun msg(esText: String, enText: String) = if (es) esText else enText
+
     /**
      * Carries out [task]. [conversation] holds the previous requests and replies in this conversation
      * (oldest first), used only to understand references like "her" or "that one".
@@ -71,14 +74,23 @@ class PhoneAgent(
                 "continues the earlier one (for example \"search for X\" or \"open the first video\" after an app was opened), " +
                 "carry on from the current screen in that app instead of starting over.\n\n"
         val a11y = JarvisAccessibilityService.instance
-            ?: return AgentResult(false, "I can't control the phone yet. Please turn on phone control in the Jarvis app.")
+            ?: return AgentResult(
+                false,
+                msg(
+                    "Todavía no puedo controlar el celular. Activa el control del teléfono en la app Jarvis.",
+                    "I can't control the phone yet. Please turn on phone control in the Jarvis app.",
+                ),
+            )
         userConfirmed = false
         val models = gate.plan(task, TaskKind.AGENT)
         if (models.isEmpty()) {
             return AgentResult(
                 false,
-                if (settings.modelsInOrder().isEmpty()) "No AI model is set up yet. Add one on the Models page in the Jarvis app."
-                else "None of your models can be used in ${settings.aiMode.name.lowercase()} mode.",
+                if (settings.modelsInOrder().isEmpty()) {
+                    msg("Todavía no hay ningún modelo de IA configurado. Agrega uno en la pestaña Modelos de Jarvis.", "No AI model is set up yet. Add one on the Models page in the Jarvis app.")
+                } else {
+                    msg("Ninguno de tus modelos se puede usar en modo ${modeLabel(settings.aiMode)}.", "None of your models can be used in ${settings.aiMode.name.lowercase()} mode.")
+                },
             )
         }
 
@@ -87,14 +99,14 @@ class PhoneAgent(
         for ((index, profile) in models.withIndex()) {
             val config = profile.toConfig()
             if (config.preset.needsKey && config.apiKey.isBlank()) {
-                if (lastError.isEmpty()) lastError = "${profile.name} has no API key"
+                if (lastError.isEmpty()) lastError = msg("${profile.name} no tiene clave API", "${profile.name} has no API key")
                 continue
             }
             if (!gate.ready(profile, hasAlternative = index < models.lastIndex) { host.status(it) }) {
-                if (lastError.isEmpty()) lastError = "${profile.name} isn't running"
+                if (lastError.isEmpty()) lastError = msg("${profile.name} no está disponible", "${profile.name} isn't running")
                 continue
             }
-            if (index > 0) host.status("${models[index - 1].name} failed, switching to ${profile.name}…")
+            if (index > 0) host.status(msg("${models[index - 1].name} falló, cambiando a ${profile.name}…", "${models[index - 1].name} failed, switching to ${profile.name}…"))
             when (val outcome = runWith(a11y, task, profile, config, takingOver = index > 0)) {
                 is Outcome.Done -> {
                     gate.report(profile, true)
@@ -108,7 +120,13 @@ class PhoneAgent(
                 }
             }
         }
-        return AgentResult(false, limitMessage ?: "I couldn't reach any of your AI models. $lastError")
+        return AgentResult(false, limitMessage ?: msg("No pude conectarme con ninguno de tus modelos de IA. $lastError", "I couldn't reach any of your AI models. $lastError"))
+    }
+
+    private fun modeLabel(mode: com.jarvis.assistant.ai.AiMode) = when (mode) {
+        com.jarvis.assistant.ai.AiMode.AUTO -> "automático"
+        com.jarvis.assistant.ai.AiMode.ONLINE -> "en línea"
+        com.jarvis.assistant.ai.AiMode.OFFLINE -> "sin conexión"
     }
 
     private sealed interface Outcome {
@@ -124,7 +142,7 @@ class PhoneAgent(
         session.onStatus { host.status(it) }
         Log.i(TAG, "session_create=${android.os.SystemClock.elapsedRealtime() - sessionStartedAt}ms")
         host.attachSession(session)
-        host.recordStep("Started phone control with $name.")
+        host.recordStep(msg("Se inició el control del teléfono con $name.", "Started phone control with $name."))
         // A new session, including a backup model taking over, gets each app's tips again.
         val pm = a11y.packageManager
         appTips = AppTips(settings.appTips) { pkg ->
@@ -139,16 +157,16 @@ class PhoneAgent(
         var nudges = 0
 
         for (step in 1..settings.maxSteps) {
-            if (host.isCancelled) return Outcome.Done(AgentResult(false, "Okay, I stopped."))
-            host.status("Thinking with $name (step $step)…")
-            if (settings.aiMode == com.jarvis.assistant.ai.AiMode.OFFLINE && profile.runtimeClient == null) return Outcome.Done(AgentResult(false, "Offline mode is active."))
+            if (host.isCancelled) return Outcome.Done(AgentResult(false, msg("Listo, me detuve.", "Okay, I stopped.")))
+            host.status(msg("Pensando con $name (paso $step)…", "Thinking with $name (step $step)…"))
+            if (settings.aiMode == com.jarvis.assistant.ai.AiMode.OFFLINE && profile.runtimeClient == null) return Outcome.Done(AgentResult(false, msg("El modo sin conexión está activo.", "Offline mode is active.")))
             val modelStartedAt = android.os.SystemClock.elapsedRealtime()
             val turn = try {
                 session.send(userText, outputs)
             } catch (e: Exception) {
                 Log.i(TAG, "step=$step model_failed_after=${android.os.SystemClock.elapsedRealtime() - modelStartedAt}ms")
                 if (host.isCancelled) {
-                    return Outcome.Done(AgentResult(false, "Okay, I stopped."))
+                    return Outcome.Done(AgentResult(false, msg("Listo, me detuve.", "Okay, I stopped.")))
                 }
                 Log.e(TAG, "model call failed", e)
                 return if (e is RateLimited) Outcome.ModelFailed(e.message.orEmpty(), limited = true)
@@ -161,7 +179,7 @@ class PhoneAgent(
             if (turn.toolCalls.isEmpty()) {
                 // Models occasionally answer in prose instead of calling finish. That is not a confirmed result, so it is
                 // never reported as done.
-                if (nudges++ >= 1) return Outcome.Done(AgentResult(false, turn.text.ifBlank { "I couldn't finish that." }))
+                if (nudges++ >= 1) return Outcome.Done(AgentResult(false, turn.text.ifBlank { msg("No pude terminar eso.", "I couldn't finish that.") }))
                 userText = "Continue the task using the tools. When the task is complete, call finish."
                 outputs = emptyList()
                 continue
@@ -176,9 +194,9 @@ class PhoneAgent(
             val results = mutableListOf<ToolOutput>()
             for (call in listOf(first)) {
                 if (call.name == "finish") {
-                    return Outcome.Done(AgentResult(call.arguments.optBoolean("success", true), call.arguments.optString("summary", "Done.")))
+                    return Outcome.Done(AgentResult(call.arguments.optBoolean("success", true), call.arguments.optString("summary", msg("Listo.", "Done."))))
                 }
-                if (host.isCancelled) return Outcome.Done(AgentResult(false, "Okay, I stopped."))
+                if (host.isCancelled) return Outcome.Done(AgentResult(false, msg("Listo, me detuve.", "Okay, I stopped.")))
                 val output = execute(a11y, call)
                 if (output.text == SensitiveActions.MANUAL) return Outcome.Done(AgentResult(false, SensitiveActions.MANUAL))
                 results += output
@@ -186,7 +204,7 @@ class PhoneAgent(
             }
             outputs = results + skipped
         }
-        return Outcome.Done(AgentResult(false, "I ran out of steps before finishing. The task may be partly done."))
+        return Outcome.Done(AgentResult(false, msg("Me quedé sin pasos antes de terminar. Puede que la tarea haya quedado a medias.", "I ran out of steps before finishing. The task may be partly done.")))
     }
 
     private fun execute(a11y: JarvisAccessibilityService, call: ToolCall): ToolOutput {
@@ -315,12 +333,27 @@ class PhoneAgent(
         return "$tip${OpenAiCompatibleSession.SCREEN_MARKER} ===\n$screen"
     }
 
-    private fun describe(call: ToolCall) = when (call.name) {
-        "open_app" -> "Opening ${call.arguments.optString("name")}…"
-        "type_text" -> "Typing…"
-        "ask_user" -> "Asking you a question…"
-        "look_at_screen" -> "Looking at the screen…"
-        else -> call.name.replace('_', ' ').replaceFirstChar { it.uppercase() } + "…"
+    private fun describe(call: ToolCall) = if (es) {
+        when (call.name) {
+            "open_app" -> "Abriendo ${call.arguments.optString("name")}…"
+            "type_text" -> "Escribiendo…"
+            "ask_user" -> "Haciéndote una pregunta…"
+            "look_at_screen" -> "Mirando la pantalla…"
+            "tap", "tap_point" -> "Tocando…"
+            "long_press" -> "Manteniendo presionado…"
+            "scroll", "swipe" -> "Deslizando…"
+            "press_key" -> "Presionando botón…"
+            "wait" -> "Esperando…"
+            else -> call.name.replace('_', ' ').replaceFirstChar { it.uppercase() } + "…"
+        }
+    } else {
+        when (call.name) {
+            "open_app" -> "Opening ${call.arguments.optString("name")}…"
+            "type_text" -> "Typing…"
+            "ask_user" -> "Asking you a question…"
+            "look_at_screen" -> "Looking at the screen…"
+            else -> call.name.replace('_', ' ').replaceFirstChar { it.uppercase() } + "…"
+        }
     }
 
     private fun JSONObject.optIntOrNull(key: String): Int? = if (has(key) && !isNull(key)) optInt(key) else null

@@ -59,11 +59,14 @@ class StartThrottle(
 object RoutePolicy {
     private val CURRENT_INFO = Regex(
         """\b(news|weather|score|scores|price|prices|stock|stocks|today|tonight|tomorrow|yesterday|latest|current|currently|""" +
-            """right now|trending|result|results|aaj|kal|abhi|mausam|khabar|samachar|rate)\b""",
+            """right now|trending|result|results|aaj|kal|abhi|mausam|khabar|samachar|rate|""" +
+            """noticias|clima|tiempo|pron[oó]stico|precio|precios|d[oó]lar|uf|hoy|esta noche|ma[nñ]ana|ayer|ahora|resultado|resultados)\b""",
     )
     private val COMPLEX = Regex(
         """\b(explain|why|how does|how do|write|code|translate|summari[sz]e|compare|essay|story|poem|""" +
-            """difference between|step by step|analy[sz]e|plan|recommend|samjhao|likho)\b""",
+            """difference between|step by step|analy[sz]e|plan|recommend|samjhao|likho|""" +
+            """explica|expl[ií]came|por qu[eé]|c[oó]mo funciona|escribe|redacta|traduce|resume|compara|ensayo|historia|poema|""" +
+            """diferencia entre|paso a paso|analiza|planifica|recomienda)\b""",
     )
     private val HINGLISH = setOf(
         "hai", "hain", "kya", "kaise", "kaisa", "kyun", "kyu", "kaun", "kab", "kahan", "mujhe", "mera", "meri", "mere",

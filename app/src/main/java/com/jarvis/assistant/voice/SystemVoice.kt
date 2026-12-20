@@ -57,7 +57,7 @@ class SystemVoice(context: Context) : VoiceEngine {
             if (!ready) { playbackFailed = true; onDone(); return@post }
             locale?.takeIf { it != appliedLocale }?.let { wanted ->
                 appliedLocale = wanted
-                if (tts.isLanguageAvailable(wanted) >= TextToSpeech.LANG_AVAILABLE) tts.language = wanted
+                pickAvailableLocale(wanted)?.let { tts.language = it }
             }
             val id = UUID.randomUUID().toString()
             pending[id] = onDone
@@ -71,6 +71,15 @@ class SystemVoice(context: Context) : VoiceEngine {
         pending.clear()
         queued.clear()
         tts.stop()
+    }
+
+    private fun pickAvailableLocale(wanted: Locale): Locale? {
+        val candidates = if (wanted.language == "es") {
+            listOf(wanted, Locale("es", "CL"), Locale("es", "419"), Locale("es", "US"), Locale("es", "ES"), Locale("es"))
+        } else {
+            listOf(wanted)
+        }
+        return candidates.distinct().firstOrNull { tts.isLanguageAvailable(it) >= TextToSpeech.LANG_AVAILABLE }
     }
 
     override fun shutdown() {

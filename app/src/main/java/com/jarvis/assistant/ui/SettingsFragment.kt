@@ -207,14 +207,21 @@ class SettingsFragment : Fragment() {
         if (settings.voiceEngine == "kokoro" && !Kokoro.isInstalled(requireContext())) {
             Toast.makeText(requireContext(), getString(R.string.kokoro_not_downloaded), Toast.LENGTH_SHORT).show()
         }
+        val isSpanish = com.jarvis.assistant.persona.ReplyLanguage.isSpanish(settings.speechLanguage)
         val voice = when {
             cloud != null -> "${cloud.name}"
+            isSpanish || settings.voiceEngine == "system" -> getString(R.string.engine_system)
             else -> KOKORO_VOICES.firstOrNull { it.sid == settings.kokoroSpeaker }?.name ?: "Jarvis"
         }
         ui.previewButton.isEnabled = false
         ui.previewButton.text = getString(R.string.speaking_ellipsis)
         val speaker = preview ?: Speaker(requireContext()).also { preview = it }
-        speaker.speak("Good evening. This is the $voice voice. All systems are online and ready when you are.") {
+        val sample = if (isSpanish) {
+            "Hola. Esta es la voz de $voice. Todos los sistemas están en línea y listos cuando tú quieras."
+        } else {
+            "Good evening. This is the $voice voice. All systems are online and ready when you are."
+        }
+        speaker.speak(sample) {
             _ui?.let {
                 it.previewButton.isEnabled = true
                 it.previewButton.setText(R.string.preview_voice)

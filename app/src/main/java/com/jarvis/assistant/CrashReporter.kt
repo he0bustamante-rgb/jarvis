@@ -66,5 +66,14 @@ class JarvisApp : Application() {
     override fun onCreate() {
         super.onCreate()
         CrashReporter.install(this)
+        val prefs = getSharedPreferences("jarvis", Context.MODE_PRIVATE)
+        if (!prefs.getBoolean("default_locale_applied", false)) {
+            if (androidx.appcompat.app.AppCompatDelegate.getApplicationLocales().isEmpty) {
+                androidx.appcompat.app.AppCompatDelegate.setApplicationLocales(
+                    androidx.core.os.LocaleListCompat.forLanguageTags("es-CL"),
+                )
+            }
+            prefs.edit().putBoolean("default_locale_applied", true).apply()
+        }
     }
 }

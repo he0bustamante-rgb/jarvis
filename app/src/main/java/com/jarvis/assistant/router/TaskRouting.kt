@@ -2,10 +2,8 @@ package com.jarvis.assistant.router
 
 /**
  * Decides whether a request is only a question or small talk (answered by the chat model, which streams its reply) or
- * something to do on the phone. In the first versions every request went to phone control, which can also answer
- * questions; later only requests starting with a known verb did, so "find a CCNA course on YouTube", "message mum" or
- * "check my notifications" went to a chat model that cannot touch the phone. Now phone control is the default again,
- * and only a plain question that mentions nothing on the phone goes to chat.
+ * something to do on the phone. Phone control is the default, and only a plain question that mentions nothing on the
+ * phone goes to chat.
  */
 object TaskRouting {
     private val OPENERS = setOf(
@@ -13,6 +11,9 @@ object TaskRouting {
         "do", "does", "did", "can", "could", "should", "would", "will", "tell", "explain", "define", "describe",
         "calculate", "translate", "summarize", "summarise", "write", "hello", "hi", "thanks", "thank", "good",
         "kya", "kaun", "kyun", "kyon", "kaise", "kab", "kahan", "kitna", "kitne", "kitni", "batao", "samjhao",
+        "que", "quien", "quienes", "por", "como", "cuando", "donde", "cual", "cuales", "cuanto", "cuantos", "cuanta",
+        "cuantas", "es", "son", "era", "fue", "dime", "cuentame", "explica", "explicame", "define", "describe",
+        "calcula", "traduce", "resume", "escribe", "redacta", "hola", "buenos", "buenas", "gracias", "sabes",
     )
 
     /** Words that point at something on the phone: such a request needs phone control even when phrased as a question. */
@@ -25,6 +26,14 @@ object TaskRouting {
         "phone", "volume", "brightness", "flashlight", "torch", "battery", "storage",
         // Current information is looked up on the phone (a search), not guessed by the chat model.
         "weather", "news", "score", "traffic", "price", "stock",
+        // Spanish equivalents
+        "pantalla", "notificacion", "notificaciones", "mensaje", "mensajes", "aplicacion", "aplicaciones",
+        "configuracion", "ajustes", "llamada", "llamadas", "contacto", "contactos", "correo", "correos",
+        "foto", "fotos", "galeria", "camara", "alarma", "recordatorio", "calendario", "abre", "abrir",
+        "reproduce", "reproducir", "pon", "poner", "envia", "enviar", "manda", "mandar", "cancion", "canciones",
+        "musica", "descarga", "descargar", "instala", "instalar", "toca", "presiona", "desliza", "celular",
+        "telefono", "volumen", "brillo", "linterna", "bateria", "almacenamiento", "clima", "noticias",
+        "resultado", "trafico", "precio", "dolar", "uf",
     )
 
     /** "messaged", "called", "playing": a phone word in any of its common forms. */

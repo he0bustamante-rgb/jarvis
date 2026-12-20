@@ -44,10 +44,13 @@ class AiRouter(
         return ordered.mapNotNull { byId[it.id] }
     }
 
+    private val es get() = com.jarvis.assistant.persona.ReplyLanguage.isSpanish(settings.speechLanguage)
+    private fun msg(esText: String, enText: String) = if (es) esText else enText
+
     override fun ready(profile: ModelProfile, hasAlternative: Boolean, status: (String) -> Unit): Boolean {
         if (profile.runtimeClient != null) return builtinReady(hasAlternative, status)
         if (settings.aiMode == AiMode.OFFLINE || !Endpoints.secure(profile.toConfig().baseUrl)) {
-            status("This model needs a trusted HTTPS address and an online mode.")
+            status(msg("Este modelo necesita una dirección HTTPS segura y modo en línea.", "This model needs a trusted HTTPS address and an online mode."))
             return false
         }
         if (!Endpoints.isLoopback(profile.baseUrl)) return true
@@ -68,13 +71,13 @@ class AiRouter(
         val rt = runtime ?: return false
         if (!rt.hasModel()) {
             if (settings.aiMode == AiMode.OFFLINE) {
-                status("Download the on-device model in Settings to use Offline mode.")
+                status(msg("Descarga el modelo local en Configuración para usar el modo sin conexión.", "Download the on-device model in Settings to use Offline mode."))
                 return false
             }
             // Only download it unasked when it is the only brain Jarvis has; as a fallback it waits until it is wanted.
             if (!hasCloudModel()) {
                 rt.startDownloadIfNeeded(settings.downloadModelOnMobile)
-                status(rt.status.detail.ifBlank { "The on-device model is still downloading." })
+                status(rt.status.detail.ifBlank { msg("El modelo local todavía se está descargando.", "The on-device model is still downloading.") })
             }
             return false
         }
@@ -87,7 +90,7 @@ class AiRouter(
             }
             return false
         }
-        status("Starting my on-device model…")
+        status(msg("Iniciando el modelo local…", "Starting my on-device model…"))
         return rt.ensureRunning()
     }
 

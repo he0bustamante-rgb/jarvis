@@ -1,19 +1,19 @@
 <resources>
-    <string name="plan_create">Create event</string>
-    <string name="plan_review">Review your plan</string>
-    <string name="plan_title">Event title</string>
-    <string name="plan_place">Location</string>
-    <string name="plan_packing">Things to bring</string>
-    <string name="plan_choose_date">Choose date</string>
-    <string name="plan_choose_time">Choose local time</string>
-    <string name="plan_confirm_date">Confirm date · %1$s</string>
-    <string name="plan_confirm_time">Choose local time for “%1$s”</string>
-    <string name="plan_open">Open event in calendar</string>
-    <string name="plan_reminder">Draft packing reminder · 30 min before</string>
-    <string name="plan_bring">Bring %1$s</string>
-    <string name="plan_calendar_review">Review each draft, choose any alert, and save in your calendar.</string>
-    <string name="plan_no_calendar">No calendar app could open this draft. Your edits are still here.</string>
-    <string name="plan_clock_gap">The clocks skip this local time. Choose another time.</string>
-    <string name="plan_clock_overlap">This time occurs twice. Choose its UTC offset.</string>
-    <string name="plan_reopen">Open Create event again to review the message.</string>
+    <string name="plan_create">Crear evento</string>
+    <string name="plan_review">Revisa tu plan</string>
+    <string name="plan_title">Título del evento</string>
+    <string name="plan_place">Lugar</string>
+    <string name="plan_packing">Cosas para llevar</string>
+    <string name="plan_choose_date">Elegir fecha</string>
+    <string name="plan_choose_time">Elegir hora local</string>
+    <string name="plan_confirm_date">Confirmar fecha · %1$s</string>
+    <string name="plan_confirm_time">Elegir hora local para “%1$s”</string>
+    <string name="plan_open">Abrir evento en el calendario</string>
+    <string name="plan_reminder">Crear recordatorio de cosas por llevar · 30 min antes</string>
+    <string name="plan_bring">Llevar %1$s</string>
+    <string name="plan_calendar_review">Revisa cada borrador, elige la alerta que prefieras y guárdalo en tu calendario.</string>
+    <string name="plan_no_calendar">Ninguna aplicación de calendario pudo abrir este borrador. Tus cambios siguen aquí.</string>
+    <string name="plan_clock_gap">Por el cambio de hora, esa hora local no existe ese día. Elige otra hora.</string>
+    <string name="plan_clock_overlap">Esa hora se repite por el cambio de hora. Elige el desfase respecto a UTC.</string>
+    <string name="plan_reopen">Abre Crear evento otra vez para revisar el mensaje.</string>
 </resources>

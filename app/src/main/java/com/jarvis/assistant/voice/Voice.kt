@@ -15,8 +15,10 @@ interface VoiceEngine {
 
 /**
  * The voice Jarvis talks with: a cloud voice or Kokoro when one is selected and available,
- * otherwise Android's built-in voice. If a cloud voice fails (no internet, bad key), that sentence
- * is spoken locally instead, so Jarvis never goes silent. Settings are read on every call.
+ * otherwise Android's built-in voice. In Spanish mode, cloud voices remain available while
+ * English-only Kokoro is skipped in favour of Android's Spanish voice. If a cloud voice fails
+ * (no internet, bad key), that sentence is spoken locally instead, so Jarvis never goes silent.
+ * Settings are read on every call.
  */
 class Speaker(context: Context, private val offlineOnly: Boolean = false) {
     private val app = context.applicationContext
@@ -27,13 +29,14 @@ class Speaker(context: Context, private val offlineOnly: Boolean = false) {
     private var speakingWithSystem = false
     private var speakingWithKokoro = false
     val playbackFailed get() = (speakingWithSystem && system.playbackFailed) || (speakingWithKokoro && Kokoro.lastError != null)
-    val canSpeakOffline get() = kokoroReady
+    private val isSpanish get() = ReplyLanguage.isSpanish(settings.speechLanguage)
+    val canSpeakOffline get() = isSpanish || kokoroReady
     private var usedCloud = false
     private var configurationError: String? = null
     /** Whether the current speech can report its loudness (everything except Android's voice). */
     @Volatile private var measurable = false
 
-    val usingKokoro get() = settings.voiceEngine == "kokoro" && kokoroReady
+    val usingKokoro get() = !isSpanish && settings.voiceEngine == "kokoro" && kokoroReady
 
     private val kokoroReady get() = Kokoro.isInstalled(app) && !Kokoro.failed
 
@@ -52,28 +55,37 @@ class Speaker(context: Context, private val offlineOnly: Boolean = false) {
         speakingWithSystem = false
         speakingWithKokoro = false
         if (offlineOnly) {
-            if (kokoroReady) {
+            if (!isSpanish && kokoroReady) {
                 speakingWithKokoro = true
                 Kokoro.speak(app, text, settings.kokoroSpeaker, settings.voiceSpeed, onDone)
+            } else if (isSpanish) {
+                speakWithSystem(text, onDone)
+            } else {
+                android.os.Handler(android.os.Looper.getMainLooper()).post(onDone)
             }
-            else android.os.Handler(android.os.Looper.getMainLooper()).post(onDone)
         } else if (settings.aiMode == AiMode.OFFLINE) {
-            // No cloud voice offline, but never silence either: Kokoro, or Android's own voice when Kokoro can't speak.
+            // No cloud voice offline, but never silence either: Spanish system voice, or Kokoro/system in English.
             speakLocally(text, onDone)
         } else if (config != null && Endpoints.secure(config.baseUrl)) {
             usedCloud = true
             measurable = true
             cloud.speak(config, text, settings.voiceSpeed, onDone) { speakLocally(text, onDone) }
         } else {
-            if (config != null) configurationError = "Update the voice server address to use HTTPS."
+            if (config != null) {
+                configurationError = if (isSpanish) {
+                    "Actualiza la dirección del servidor de voz para usar HTTPS."
+                } else {
+                    "Update the voice server address to use HTTPS."
+                }
+            }
             speakLocally(text, onDone)
         }
     }
 
     private fun speakLocally(text: String, onDone: () -> Unit) {
         if (offlineOnly) { speak(text, onDone); return }
-        // Kokoro when chosen, or as the fallback for a cloud voice; otherwise Android's voice.
-        if (kokoroReady && settings.voiceEngine != "system") {
+        // In Spanish mode, skip English-only Kokoro and speak with Android's Spanish voice.
+        if (!isSpanish && kokoroReady && settings.voiceEngine != "system") {
             measurable = true
             speakingWithKokoro = true
             // If Kokoro fails on this sentence (it could not load, or ran out of memory), Android's voice says it instead.
@@ -88,8 +100,8 @@ class Speaker(context: Context, private val offlineOnly: Boolean = false) {
         speakingWithKokoro = false
         speakingWithSystem = true
         measurable = false
-        // Replies are in English, so read them with an English voice whatever the phone's language is.
-        system.locale = java.util.Locale.forLanguageTag(ReplyLanguage.englishTag())
+        // Match the assistant's reply language (Spanish es-CL or English) regardless of phone defaults.
+        system.locale = java.util.Locale.forLanguageTag(ReplyLanguage.systemVoiceTag(settings.speechLanguage))
         system.speak(text, onDone)
     }
 
@@ -98,7 +110,7 @@ class Speaker(context: Context, private val offlineOnly: Boolean = false) {
      * meanwhile. Only Kokoro uses this; the other voices start quickly enough without it.
      */
     fun prepare(text: String) {
-        if (cloudConfig() == null && kokoroReady && settings.voiceEngine != "system") {
+        if (!isSpanish && cloudConfig() == null && kokoroReady && settings.voiceEngine != "system") {
             Kokoro.prepare(app, text, settings.kokoroSpeaker, settings.voiceSpeed)
         }
     }

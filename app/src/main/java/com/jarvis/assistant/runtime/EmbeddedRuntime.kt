@@ -97,11 +97,17 @@ class EmbeddedRuntime private constructor(context: Context) {
      * download is already running, the model is present, or there is no usable connection. On mobile data it waits
      * for [allowMobileData] (the user's choice) because the file is about 1 GB.
      */
+    private val es get() = com.jarvis.assistant.persona.ReplyLanguage.isSpanish(settings.speechLanguage)
+    private fun msg(esText: String, enText: String) = if (es) esText else enText
+
     fun startDownloadIfNeeded(allowMobileData: Boolean) {
         if (hasModel()) { if (status.phase == Phase.NO_MODEL) set(Status(Phase.STOPPED)); return }
-        if (!Connectivity.isOnline(app)) { set(Status(Phase.NO_MODEL, "Connect to the internet to download the on-device model.")); return }
+        if (!Connectivity.isOnline(app)) {
+            set(Status(Phase.NO_MODEL, msg("Conéctate a internet para descargar el modelo local.", "Connect to the internet to download the on-device model.")))
+            return
+        }
         if (!allowMobileData && Connectivity.isMetered(app)) {
-            set(Status(Phase.NO_MODEL, "The on-device model (about 1 GB) will download on Wi-Fi, or allow mobile data in Settings."))
+            set(Status(Phase.NO_MODEL, msg("El modelo local (aprox. 1 GB) se descargará por Wi-Fi, o activa datos móviles en Configuración.", "The on-device model (about 1 GB) will download on Wi-Fi, or allow mobile data in Settings.")))
             return
         }
         if (!downloadRunning.compareAndSet(false, true)) return
@@ -127,13 +133,13 @@ class EmbeddedRuntime private constructor(context: Context) {
             val result = d.download(
                 onProgress = { done, total ->
                     val pct = if (total > 0) (done * 100 / total).toInt() else -1
-                    if (pct != lastPct) { lastPct = pct; set(Status(Phase.DOWNLOADING, "Downloading the on-device model", pct)) }
+                    if (pct != lastPct) { lastPct = pct; set(Status(Phase.DOWNLOADING, msg("Descargando el modelo local", "Downloading the on-device model"), pct)) }
                 },
                 onPhase = { p -> set(Status(Phase.DOWNLOADING, p, lastPct)) },
             )
             when (result) {
                 is GgufDownloader.Result.Ok -> { set(Status(Phase.STOPPED)); return }
-                GgufDownloader.Result.Cancelled -> { set(Status(Phase.NO_MODEL, "Download paused. It will resume where it stopped.")); return }
+                GgufDownloader.Result.Cancelled -> { set(Status(Phase.NO_MODEL, msg("Descarga pausada. Seguirá desde donde quedó.", "Download paused. It will resume where it stopped."))); return }
                 is GgufDownloader.Result.Failed -> {
                     lastReason = result.reason
                     Log.w(TAG, "download from one source failed: ${result.reason}")
@@ -150,12 +156,12 @@ class EmbeddedRuntime private constructor(context: Context) {
     fun ensureRunning(timeoutMs: Long = START_WAIT_MS): Boolean {
         touch()
         if (health() == ServerHealth.State.OK) { if (status.phase != Phase.RUNNING) set(Status(Phase.RUNNING)); return true }
-        val bin = binary() ?: run { set(Status(Phase.NO_BINARY, "This build has no on-device runtime.")); return false }
+        val bin = binary() ?: run { set(Status(Phase.NO_BINARY, msg("Esta compilación no incluye motor de IA local.", "This build has no on-device runtime."))); return false }
         if (!hasModel()) { set(Status(Phase.NO_MODEL, status.detail)); return false }
         val child = synchronized(lock) {
             if (owners.isEmpty()) return false
             if (RuntimePolicy.giveUp(crashes)) {
-                set(Status(Phase.FAILED, "The on-device model keeps crashing. See ${logFile().name} in the app's files."))
+                set(Status(Phase.FAILED, msg("El modelo local se cerró varias veces. Revisa ${logFile().name} en los archivos de la app.", "The on-device model keeps crashing. See ${logFile().name} in the app's files.")))
                 return false
             }
             process?.takeIf { it.isAlive } ?: spawn(bin) ?: return false
@@ -181,7 +187,7 @@ class EmbeddedRuntime private constructor(context: Context) {
     }
 
     private fun spawn(bin: File): Process? {
-        set(Status(Phase.STARTING, "Starting the on-device model"))
+        set(Status(Phase.STARTING, msg("Iniciando el modelo local", "Starting the on-device model")))
         socketFile?.delete()
         val socket = File(app.filesDir, "model-${UUID.randomUUID()}.sock")
         val cmd = listOf(bin.path) + RuntimeConfig.args(

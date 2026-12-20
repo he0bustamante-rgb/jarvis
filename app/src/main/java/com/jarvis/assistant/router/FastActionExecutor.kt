@@ -32,6 +32,7 @@ import com.jarvis.assistant.contacts.PermissionActivity
 import com.jarvis.assistant.contacts.PhoneNumber
 import com.jarvis.assistant.memory.MemoryStore
 import com.jarvis.assistant.memory.SensitiveFilter
+import com.jarvis.assistant.persona.ReplyLanguage
 import com.jarvis.assistant.runtime.EmbeddedRuntime
 import java.net.URLEncoder
 import java.text.SimpleDateFormat
@@ -68,6 +69,8 @@ class FastActionExecutor(
 
     private val app = context.applicationContext
     private val a11y get() = JarvisAccessibilityService.instance
+    private val es get() = ReplyLanguage.isSpanish(settings.speechLanguage)
+    private fun msg(esText: String, enText: String) = if (es) esText else enText
 
     @Volatile private var appCache: Pair<Long, List<AppEntry>>? = null
 
@@ -88,13 +91,13 @@ class FastActionExecutor(
     fun execute(cmd: FastCommand, asker: ((String) -> String?)? = null): Result = execute(cmd, {}, { true }, asker)
 
     fun execute(cmd: FastCommand, recordStep: (String) -> Unit, canAct: () -> Boolean = { true }, asker: ((String) -> String?)?): Result = try {
-        if (!canAct()) Result(true, false, "Task stopped.") else run(cmd, recordStep, canAct, asker)
+        if (!canAct()) Result(true, false, msg("Tarea detenida.", "Task stopped.")) else run(cmd, recordStep, canAct, asker)
     } catch (e: SecurityException) {
         Log.w(TAG, "${cmd.javaClass.simpleName} not permitted", e)
-        Result(true, false, "Android didn't allow that.")
+        Result(true, false, msg("Android no permitió esa acción.", "Android didn't allow that."))
     } catch (e: Exception) {
         Log.w(TAG, "${cmd.javaClass.simpleName} failed", e)
-        Result(true, false, "Sorry, that didn't work.")
+        Result(true, false, msg("Disculpa, eso no funcionó.", "Sorry, that didn't work."))
     }
 
     private fun run(cmd: FastCommand, recordStep: (String) -> Unit, canAct: () -> Boolean, asker: ((String) -> String?)?): Result = when (cmd) {
@@ -106,8 +109,19 @@ class FastActionExecutor(
         }
         is FastCommand.Press -> press(cmd.key)
         is FastCommand.Scroll -> withPhoneControl { svc ->
-            val msg = svc.scroll(null, cmd.direction)
-            Result(true, !msg.contains("failed"), if (msg.contains("failed")) "I couldn't scroll." else "Scrolled ${cmd.direction}.")
+            val out = svc.scroll(null, cmd.direction)
+            val dirEs = when (cmd.direction) {
+                "up" -> "arriba"
+                "left" -> "la izquierda"
+                "right" -> "la derecha"
+                else -> "abajo"
+            }
+            Result(
+                true,
+                !out.contains("failed"),
+                if (out.contains("failed")) msg("No pude deslizar la pantalla.", "I couldn't scroll.")
+                else msg("Deslizando hacia $dirEs.", "Scrolled ${cmd.direction}."),
+            )
         }
         is FastCommand.Volume -> volume(cmd)
         is FastCommand.Flashlight -> flashlight(cmd)
@@ -136,31 +150,40 @@ class FastActionExecutor(
         is FastCommand.OpenSettings -> openSettings(cmd)
         FastCommand.OpenCamera -> {
             val ok = startIntent(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA))
-            Result(true, ok, if (ok) "Opening the camera." else "I couldn't open the camera.")
+            Result(true, ok, if (ok) msg("Abriendo la cámara.", "Opening the camera.") else msg("No pude abrir la cámara.", "I couldn't open the camera."))
         }
         is FastCommand.SetAlarm -> setAlarm(cmd)
         is FastCommand.SetTimer -> setTimer(cmd)
         is FastCommand.Dial -> {
             val ok = startIntent(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(cmd.number))))
-            Result(true, ok, if (ok) "The dialer is open with that number. Tap call to place it." else "I couldn't open the dialer.")
+            Result(
+                true,
+                ok,
+                if (ok) msg("Abrí el marcador con ese número. Toca llamar para iniciar la llamada.", "The dialer is open with that number. Tap call to place it.")
+                else msg("No pude abrir el marcador.", "I couldn't open the dialer."),
+            )
         }
         is FastCommand.CallContact -> callContact(cmd.name, canAct, asker)
-        is FastCommand.PlayYouTube -> if (settings.aiMode == AiMode.OFFLINE) Result(true, false, "YouTube search requires an online mode.") else playYouTube(cmd.query, recordStep, canAct)
+        is FastCommand.PlayYouTube -> if (settings.aiMode == AiMode.OFFLINE) {
+            Result(true, false, msg("Buscar en YouTube requiere modo en línea.", "YouTube search requires an online mode."))
+        } else {
+            playYouTube(cmd.query, recordStep, canAct)
+        }
         is FastCommand.TapText -> withPhoneControl { svc ->
-            val msg = svc.tapByText(cmd.text, canAct)
-            Result(true, msg.startsWith("Tapped"), msg, irreversible = msg == "Tapped by you.")
+            val out = svc.tapByText(cmd.text, canAct)
+            Result(true, out.startsWith("Tapped"), out, irreversible = out == "Tapped by you.")
         }
         is FastCommand.TypeText -> withPhoneControl { svc ->
-            val msg = try { svc.typeText(null, cmd.text, false) } catch (e: IllegalStateException) { e.message ?: "No text field is focused." }
-            Result(true, msg.startsWith("Typed"), if (msg.startsWith("Typed")) "Typed it." else msg)
+            val out = try { svc.typeText(null, cmd.text, false) } catch (e: IllegalStateException) { e.message ?: msg("No hay ningún campo de texto seleccionado.", "No text field is focused.") }
+            Result(true, out.startsWith("Typed"), if (out.startsWith("Typed")) msg("Listo, escrito.", "Typed it.") else out)
         }
         FastCommand.Screenshot -> withPhoneControl { svc ->
-            val msg = svc.pressKey("screenshot")
-            Result(true, msg.startsWith("Pressed"), if (msg.startsWith("Pressed")) "Taking a screenshot." else "I couldn't take a screenshot.")
+            val out = svc.pressKey("screenshot")
+            Result(true, out.startsWith("Pressed"), if (out.startsWith("Pressed")) msg("Tomando captura de pantalla.", "Taking a screenshot.") else msg("No pude tomar la captura de pantalla.", "I couldn't take a screenshot."))
         }
         FastCommand.LockScreen -> withPhoneControl { svc ->
-            val msg = svc.pressKey("lock")
-            Result(true, msg.startsWith("Pressed"), if (msg.startsWith("Pressed")) "Locking the screen." else "I couldn't lock the screen.")
+            val out = svc.pressKey("lock")
+            Result(true, out.startsWith("Pressed"), if (out.startsWith("Pressed")) msg("Bloqueando la pantalla.", "Locking the screen.") else msg("No pude bloquear la pantalla.", "I couldn't lock the screen."))
         }
         is FastCommand.Ask -> ask(cmd.kind)
         is FastCommand.SetMode -> setMode(cmd.mode)
@@ -188,16 +211,27 @@ class FastActionExecutor(
         val entry = m.app
         if (entry == null) {
             if (m.ambiguous.isNotEmpty()) {
-                return Result(true, false, "Which one: ${m.ambiguous.joinToString(" or ") { it.label }}? Please say the full name.")
+                val sep = msg(" o ", " or ")
+                return Result(
+                    true,
+                    false,
+                    msg(
+                        "¿Cuál prefieres: ${m.ambiguous.joinToString(sep) { it.label }}? Di el nombre completo.",
+                        "Which one: ${m.ambiguous.joinToString(sep) { it.label }}? Please say the full name.",
+                    ),
+                )
             }
-            m.notInstalled?.let { return Result(true, false, "${it.replaceFirstChar { c -> c.uppercase() }} isn't installed on this phone.") }
+            m.notInstalled?.let {
+                val cap = it.replaceFirstChar { c -> c.uppercase() }
+                return Result(true, false, msg("$cap no está instalada en este celular.", "$cap isn't installed on this phone."))
+            }
             return Result(false, false, "")
         }
         // A match that only "sounds like" the name is confirmed first. A yes teaches Jarvis the name for next time.
         if (m.how == "sound" && asker != null) {
-            val answer = asker("Did you mean ${entry.label}?")
-            if (!SensitiveActions.isYes(answer)) return Result(true, true, "Okay, I won't open it.")
-            if (!canAct()) return Result(true, false, "Task stopped.")
+            val answer = asker(msg("¿Te referías a ${entry.label}?", "Did you mean ${entry.label}?"))
+            if (!SensitiveActions.isYes(answer)) return Result(true, true, msg("Listo, no la abro.", "Okay, I won't open it."))
+            if (!canAct()) return Result(true, false, msg("Tarea detenida.", "Task stopped."))
             learnAlias(query, entry)
         }
         return launchApp(entry, m.how, canAct)
@@ -205,15 +239,31 @@ class FastActionExecutor(
 
     private fun launchApp(entry: AppEntry, how: String, canAct: () -> Boolean, requireForeground: Boolean = false): Result {
         val svc = a11y
-        if (!canAct()) return Result(true, false, "Task stopped.")
+        if (!canAct()) return Result(true, false, msg("Tarea detenida.", "Task stopped."))
         val started = if (svc != null) svc.openPackage(entry.packageName, entry.activity) else startLaunchIntent(entry.packageName)
-        if (!started) return Result(true, false, "I couldn't open ${entry.label}.", entry, how)
+        if (!started) return Result(true, false, msg("No pude abrir ${entry.label}.", "I couldn't open ${entry.label}."), entry, how)
         if (svc == null) {
-            return Result(true, false, "I tried to open ${entry.label}. Turn on phone control in Jarvis so I can open apps reliably.", entry, how)
+            return Result(
+                true,
+                false,
+                msg(
+                    "Intenté abrir ${entry.label}. Activa el control del teléfono en Jarvis para abrir apps de forma confiable.",
+                    "I tried to open ${entry.label}. Turn on phone control in Jarvis so I can open apps reliably.",
+                ),
+                entry,
+                how,
+            )
         }
         val shown = svc.waitForForeground(entry.packageName, FOREGROUND_WAIT_MS)
-        val msg = if (shown) "Opened ${entry.label}." else "I asked Android to open ${entry.label}, but I couldn't confirm it came to the front."
-        return Result(true, shown || !requireForeground, msg, entry, how)
+        val out = if (shown) {
+            msg("Abrí ${entry.label}.", "Opened ${entry.label}.")
+        } else {
+            msg(
+                "Le pedí a Android abrir ${entry.label}, pero no pude confirmar que quedara en pantalla.",
+                "I asked Android to open ${entry.label}, but I couldn't confirm it came to the front.",
+            )
+        }
+        return Result(true, shown || !requireForeground, out, entry, how)
     }
 
     private fun startLaunchIntent(pkg: String): Boolean {
@@ -224,21 +274,25 @@ class FastActionExecutor(
     // ---- Navigation and screen ----
 
     private fun press(key: String): Result = withPhoneControl { svc ->
-        val msg = svc.pressKey(key)
-        val ok = msg.startsWith("Pressed")
+        val out = svc.pressKey(key)
+        val ok = out.startsWith("Pressed")
         val say = when (key) {
-            "back" -> "Going back."
-            "home" -> "Home."
-            "recents" -> "Recent apps."
-            "notifications" -> "Notifications."
-            "quick_settings" -> "Quick settings."
-            else -> "Done."
+            "back" -> msg("Volviendo atrás.", "Going back.")
+            "home" -> msg("Inicio.", "Home.")
+            "recents" -> msg("Aplicaciones recientes.", "Recent apps.")
+            "notifications" -> msg("Notificaciones.", "Notifications.")
+            "quick_settings" -> msg("Ajustes rápidos.", "Quick settings.")
+            else -> msg("Listo.", "Done.")
         }
-        Result(true, ok, if (ok) say else "I couldn't do that.")
+        Result(true, ok, if (ok) say else msg("No pude hacer eso.", "I couldn't do that."))
     }
 
     private inline fun withPhoneControl(block: (JarvisAccessibilityService) -> Result): Result {
-        val svc = a11y ?: return Result(true, false, "Please turn on phone control in the Jarvis app first.")
+        val svc = a11y ?: return Result(
+            true,
+            false,
+            msg("Activa primero el control del teléfono en la app Jarvis.", "Please turn on phone control in the Jarvis app first."),
+        )
         return block(svc)
     }
 
@@ -260,7 +314,12 @@ class FastActionExecutor(
             }
         }
         val percent = (am.getStreamVolume(stream) * 100f / max).roundToInt()
-        return Result(true, true, if (am.isStreamMute(stream)) "Muted." else "Volume is $percent percent.")
+        return Result(
+            true,
+            true,
+            if (am.isStreamMute(stream)) msg("Silenciado.", "Muted.")
+            else msg("Volumen en $percent por ciento.", "Volume is $percent percent."),
+        )
     }
 
     private fun flashlight(cmd: FastCommand.Flashlight): Result {
@@ -269,7 +328,7 @@ class FastActionExecutor(
             val c = cm.getCameraCharacteristics(id)
             c.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true &&
                 c.get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_BACK
-        } ?: return Result(true, false, "This phone has no flashlight I can use.")
+        } ?: return Result(true, false, msg("Este celular no tiene una linterna que pueda usar.", "This phone has no flashlight I can use."))
         if (!torchWatching) {
             cm.registerTorchCallback(torchCallback, Handler(Looper.getMainLooper()))
             torchWatching = true
@@ -278,15 +337,25 @@ class FastActionExecutor(
         val want = cmd.on ?: !torchOn
         cm.setTorchMode(cameraId, want)
         waitUntil(800) { torchOn == want }
-        return if (torchOn == want) Result(true, true, if (want) "Flashlight on." else "Flashlight off.")
-        else Result(true, false, "I couldn't turn the flashlight ${if (want) "on" else "off"}.")
+        return if (torchOn == want) {
+            Result(true, true, if (want) msg("Linterna encendida.", "Flashlight on.") else msg("Linterna apagada.", "Flashlight off."))
+        } else {
+            Result(
+                true,
+                false,
+                msg(
+                    "No pude ${if (want) "encender" else "apagar"} la linterna.",
+                    "I couldn't turn the flashlight ${if (want) "on" else "off"}.",
+                ),
+            )
+        }
     }
 
     private fun media(action: MediaAction): Result {
         val am = app.getSystemService(AudioManager::class.java)
         val playing = am.isMusicActive
         if (!playing && action != MediaAction.PLAY) {
-            return Result(true, action == MediaAction.PAUSE, "Nothing is playing right now.")
+            return Result(true, action == MediaAction.PAUSE, msg("No hay nada reproduciéndose ahora.", "Nothing is playing right now."))
         }
         val code = when (action) {
             MediaAction.PLAY -> KeyEvent.KEYCODE_MEDIA_PLAY
@@ -298,13 +367,13 @@ class FastActionExecutor(
         am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
         return when (action) {
             MediaAction.PAUSE ->
-                if (waitUntil(900) { !am.isMusicActive }) Result(true, true, "Paused.")
-                else Result(true, false, "I sent pause, but music is still playing.")
+                if (waitUntil(900) { !am.isMusicActive }) Result(true, true, msg("En pausa.", "Paused."))
+                else Result(true, false, msg("Envié pausa, pero la música sigue sonando.", "I sent pause, but music is still playing."))
             MediaAction.PLAY ->
-                if (playing || waitUntil(1500) { am.isMusicActive }) Result(true, true, "Playing.")
-                else Result(true, false, "I sent play, but nothing started. Open your music app first.")
-            MediaAction.NEXT -> Result(true, true, "Next track.")
-            MediaAction.PREVIOUS -> Result(true, true, "Previous track.")
+                if (playing || waitUntil(1500) { am.isMusicActive }) Result(true, true, msg("Reproduciendo.", "Playing."))
+                else Result(true, false, msg("Envié reproducir, pero no empezó nada. Abre primero tu app de música.", "I sent play, but nothing started. Open your music app first."))
+            MediaAction.NEXT -> Result(true, true, msg("Siguiente canción.", "Next track."))
+            MediaAction.PREVIOUS -> Result(true, true, msg("Canción anterior.", "Previous track."))
         }
     }
 
@@ -320,13 +389,18 @@ class FastActionExecutor(
     // ---- Search, settings, clock ----
 
     private fun webSearch(cmd: FastCommand.WebSearch): Result {
-        if (settings.aiMode == AiMode.OFFLINE) return Result(true, false, "Web search requires an online mode.")
+        if (settings.aiMode == AiMode.OFFLINE) return Result(true, false, msg("Buscar en internet requiere modo en línea.", "Web search requires an online mode."))
         val q = URLEncoder.encode(cmd.query, "UTF-8")
         val youtube = cmd.site == "youtube"
         val url = if (youtube) "https://www.youtube.com/results?search_query=$q" else "https://www.google.com/search?q=$q"
         val ok = startIntent(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
         val where = if (youtube) "YouTube" else "Google"
-        return Result(true, ok, if (ok) "Searching $where for ${cmd.query}." else "I couldn't start the search.")
+        return Result(
+            true,
+            ok,
+            if (ok) msg("Buscando ${cmd.query} en $where.", "Searching $where for ${cmd.query}.")
+            else msg("No pude iniciar la búsqueda.", "I couldn't start the search."),
+        )
     }
 
     private fun openSettings(cmd: FastCommand.OpenSettings): Result {
@@ -349,11 +423,37 @@ class FastActionExecutor(
             else -> AndroidSettings.ACTION_SETTINGS
         }
         val ok = startIntent(Intent(action)) || startIntent(Intent(AndroidSettings.ACTION_SETTINGS))
-        val name = cmd.page.replaceFirstChar { it.uppercase() }
+        val nameEs = when (cmd.page) {
+            "wifi" -> "Wi-Fi"
+            "bluetooth" -> "Bluetooth"
+            "battery" -> "Batería"
+            "display" -> "Pantalla"
+            "sound" -> "Sonido"
+            "location" -> "Ubicación"
+            "airplane" -> "Modo avión"
+            "hotspot" -> "Zona Wi-Fi"
+            "data" -> "Datos móviles"
+            "apps" -> "Aplicaciones"
+            "storage" -> "Almacenamiento"
+            "accessibility" -> "Accesibilidad"
+            "developer" -> "Opciones de desarrollador"
+            "date" -> "Fecha y hora"
+            "language" -> "Idioma"
+            "notification" -> "Notificaciones"
+            else -> cmd.page.replaceFirstChar { it.uppercase() }
+        }
+        val nameEn = cmd.page.replaceFirstChar { it.uppercase() }
         return when {
-            !ok -> Result(true, false, "I couldn't open settings.")
-            cmd.toggleRequested -> Result(true, true, "Android doesn't let apps switch $name directly, so I opened its settings.")
-            else -> Result(true, true, "Opening $name settings.")
+            !ok -> Result(true, false, msg("No pude abrir Configuración.", "I couldn't open settings."))
+            cmd.toggleRequested -> Result(
+                true,
+                true,
+                msg(
+                    "Android no permite activar o desactivar $nameEs directamente desde apps, así que abrí su configuración.",
+                    "Android doesn't let apps switch $nameEn directly, so I opened its settings.",
+                ),
+            )
+            else -> Result(true, true, msg("Abriendo configuración de $nameEs.", "Opening $nameEn settings."))
         }
     }
 
@@ -365,8 +465,14 @@ class FastActionExecutor(
             .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
         val ok = startIntent(intent)
         val h12 = if (cmd.hour % 12 == 0) 12 else cmd.hour % 12
-        val label = "%d:%02d %s".format(Locale.US, h12, cmd.minute, if (cmd.hour < 12) "AM" else "PM")
-        return Result(true, ok, if (ok) "I've asked your clock app to set an alarm for $label." else "I couldn't find a clock app to set the alarm.")
+        val labelEn = "%d:%02d %s".format(Locale.US, h12, cmd.minute, if (cmd.hour < 12) "AM" else "PM")
+        val labelEs = "%02d:%02d".format(Locale("es", "CL"), cmd.hour, cmd.minute)
+        return Result(
+            true,
+            ok,
+            if (ok) msg("Le pedí a tu reloj poner una alarma a las $labelEs.", "I've asked your clock app to set an alarm for $labelEn.")
+            else msg("No encontré una app de reloj para poner la alarma.", "I couldn't find a clock app to set the alarm."),
+        )
     }
 
     private fun setTimer(cmd: FastCommand.SetTimer): Result {
@@ -376,48 +482,61 @@ class FastActionExecutor(
             .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
         val ok = startIntent(intent)
         val minutes = cmd.seconds / 60
-        val label = when {
+        val labelEn = when {
             cmd.seconds % 3600 == 0 -> "${cmd.seconds / 3600} hour"
             minutes > 0 && cmd.seconds % 60 == 0 -> "$minutes minute"
             else -> "${cmd.seconds} second"
         }
-        return Result(true, ok, if (ok) "I've asked your clock app to start a $label timer." else "I couldn't find a clock app to start the timer.")
+        val labelEs = when {
+            cmd.seconds % 3600 == 0 -> {
+                val h = cmd.seconds / 3600
+                if (h == 1) "1 hora" else "$h horas"
+            }
+            minutes > 0 && cmd.seconds % 60 == 0 -> if (minutes == 1) "1 minuto" else "$minutes minutos"
+            else -> if (cmd.seconds == 1) "1 segundo" else "${cmd.seconds} segundos"
+        }
+        return Result(
+            true,
+            ok,
+            if (ok) msg("Le pedí a tu reloj iniciar un temporizador de $labelEs.", "I've asked your clock app to start a $labelEn timer.")
+            else msg("No encontré una app de reloj para iniciar el temporizador.", "I couldn't find a clock app to start the timer."),
+        )
     }
 
     // ---- Actions inside other apps ----
 
-    /**
-     * Searches YouTube in the YouTube app, taps the first real video result and checks whether sound starts. It reports
-     * what it could confirm: a result picked, and audio playing. YouTube may show an ad first, ask to sign in, or change
-     * its screens; in those cases the answer says so instead of claiming playback.
-     */
     private fun playYouTube(rawQuery: String, recordStep: (String) -> Unit, canAct: () -> Boolean): Result {
         val query = YouTubeAction.cleanQuery(rawQuery)
-        val svc = a11y ?: return Result(true, false, "Please turn on phone control in the Jarvis app first.")
+        val svc = a11y ?: return Result(true, false, msg("Activa primero el control del teléfono en la app Jarvis.", "Please turn on phone control in the Jarvis app first."))
         val installed = installedApps().any { it.packageName == YouTubeAction.packageName }
         if (!installed) {
             val url = "https://www.youtube.com/results?search_query=" + URLEncoder.encode(query, "UTF-8")
             val ok = startIntent(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-            return Result(true, ok, if (ok) "YouTube isn't installed, so I searched for $query in the browser. I can't start playback there." else "I couldn't open YouTube.")
+            return Result(
+                true,
+                ok,
+                if (ok) msg("YouTube no está instalado, así que busqué $query en el navegador. No puedo iniciar la reproducción ahí.", "YouTube isn't installed, so I searched for $query in the browser. I can't start playback there.")
+                else msg("No pude abrir YouTube.", "I couldn't open YouTube."),
+            )
         }
         val search = Intent(Intent.ACTION_SEARCH).setPackage(YouTubeAction.packageName).putExtra(android.app.SearchManager.QUERY, query)
-        if (!svc.launch(search)) return Result(true, false, "I couldn't open YouTube's search.")
-        recordStep("Requested a search in YouTube.")
+        if (!svc.launch(search)) return Result(true, false, msg("No pude abrir el buscador de YouTube.", "I couldn't open YouTube's search."))
+        recordStep(msg("Se solicitó una búsqueda en YouTube.", "Requested a search in YouTube."))
         if (!svc.waitForForeground(YouTubeAction.packageName, 6_000)) {
-            return Result(true, false, "I asked YouTube to search for $query, but I couldn't confirm that it opened.")
+            return Result(true, false, msg("Le pedí a YouTube buscar $query, pero no pude confirmar que se abriera.", "I asked YouTube to search for $query, but I couldn't confirm that it opened."))
         }
-        recordStep("Opened YouTube.")
+        recordStep(msg("Se abrió YouTube.", "Opened YouTube."))
         val pick = waitForResult(svc, YouTubeAction, 8_000)
-            ?: return Result(true, false, "YouTube is showing results for $query, but I couldn't pick a video myself. It's on the screen.")
-        recordStep("Found a video in the search results.")
-        if (!canAct()) return Result(true, false, "Task stopped.")
+            ?: return Result(true, false, msg("YouTube muestra resultados para $query, pero no pude elegir un video automáticamente. Quedó en pantalla.", "YouTube is showing results for $query, but I couldn't pick a video myself. It's on the screen."))
+        recordStep(msg("Se encontró un video en los resultados.", "Found a video in the search results."))
+        if (!canAct()) return Result(true, false, msg("Tarea detenida.", "Task stopped."))
         val tapped = svc.tapVideoResult(pick.first, pick.second)
-        if (!tapped.startsWith("Tapped")) return Result(true, false, "I found a video but couldn't tap it.")
+        if (!tapped.startsWith("Tapped")) return Result(true, false, msg("Encontré un video pero no pude tocarlo.", "I found a video but couldn't tap it."))
         val am = app.getSystemService(AudioManager::class.java)
-        recordStep("Tapped the video.")
+        recordStep(msg("Se tocó el video.", "Tapped the video."))
         val title = pick.second
-        return if (waitUntil(9_000) { am.isMusicActive }) Result(true, true, "Playing $title.")
-        else Result(true, false, "I opened $title, but I can't confirm that it's playing. It may be loading or showing an ad.")
+        return if (waitUntil(9_000) { am.isMusicActive }) Result(true, true, msg("Reproduciendo $title.", "Playing $title."))
+        else Result(true, false, msg("Abrí $title, pero no puedo confirmar que esté sonando. Puede estar cargando o mostrando un anuncio.", "I opened $title, but I can't confirm that it's playing. It may be loading or showing an ad."))
     }
 
     /** Reads the screen every half second until [action] finds a result to tap. Returns the element id and a title. */
@@ -445,31 +564,35 @@ class FastActionExecutor(
     private fun callContact(name: String, canAct: () -> Boolean, asker: ((String) -> String?)?): Result {
         if (!resolver.hasContactsPermission()) {
             askForPermissions()
-            return Result(true, false, "I need permission to read your contacts before I can call $name. I've opened the permission screen.")
+            return Result(
+                true,
+                false,
+                msg("Necesito permiso de contactos antes de llamar a $name. Abrí la pantalla de permisos.", "I need permission to read your contacts before I can call $name. I've opened the permission screen."),
+            )
         }
         val match = ContactMatcher.find(name, resolver.contacts())
         val contact: ContactEntry = when {
-            match.matches.isEmpty() -> return Result(true, false, "I couldn't find anyone called $name in your contacts.")
+            match.matches.isEmpty() -> return Result(true, false, msg("No encontré a nadie llamado $name en tus contactos.", "I couldn't find anyone called $name in your contacts."))
             match.ambiguous -> {
-                val options = match.matches.joinToString(" or ") { it.name }
-                if (asker == null) return Result(true, false, "$name matches $options. Please say the full name.")
-                val answer = asker("Which one: $options?")
+                val options = match.matches.joinToString(msg(" o ", " or ")) { it.name }
+                if (asker == null) return Result(true, false, msg("$name coincide con $options. Di el nombre completo.", "$name matches $options. Please say the full name."))
+                val answer = asker(msg("¿A cuál te refieres: $options?", "Which one: $options?"))
                 ContactMatcher.pick(answer.orEmpty(), match.matches)
-                    ?: return Result(true, false, "I'm not sure which one you meant, so I haven't called anyone.")
+                    ?: return Result(true, false, msg("No estoy seguro de a quién te referías, así que no llamé a nadie.", "I'm not sure which one you meant, so I haven't called anyone."))
             }
             else -> match.matches.single()
         }
-        val number = ContactMatcher.bestNumber(contact) ?: return Result(true, false, "${contact.name} has no phone number saved.")
+        val number = ContactMatcher.bestNumber(contact) ?: return Result(true, false, msg("${contact.name} no tiene ningún número guardado.", "${contact.name} has no phone number saved."))
 
         // A call is never placed on a guess: sound-alike matches are always confirmed, and so is everything else unless
         // the user turned confirmations off. Without a way to ask, the dialer is opened instead of calling.
         val weak = match.how in setOf("fuzzy", "sound", "prefix")
         if (settings.confirmSensitive || weak) {
             if (asker == null) return dialInstead(contact, number)
-            val answer = asker("Call ${ContactMatcher.describe(contact, number)} at ${number.number}?")
-            if (!SensitiveActions.isYes(answer)) return Result(true, true, "Okay, I won't call.")
+            val answer = asker(msg("¿Llamar a ${ContactMatcher.describe(contact, number)} al ${number.number}?", "Call ${ContactMatcher.describe(contact, number)} at ${number.number}?"))
+            if (!SensitiveActions.isYes(answer)) return Result(true, true, msg("Listo, no llamo.", "Okay, I won't call."))
         }
-        if (!canAct()) return Result(true, false, "Task stopped.")
+        if (!canAct()) return Result(true, false, msg("Tarea detenida.", "Task stopped."))
         return placeCall(contact, number)
     }
 
@@ -477,7 +600,12 @@ class FastActionExecutor(
 
     private fun dialInstead(contact: ContactEntry, number: PhoneNumber): Result {
         val ok = startIntent(Intent(Intent.ACTION_DIAL, uriFor(number)))
-        return Result(true, ok, if (ok) "I opened the dialer with ${contact.name}'s number. Tap call to place it." else "I couldn't open the dialer.")
+        return Result(
+            true,
+            ok,
+            if (ok) msg("Abrí el marcador con el número de ${contact.name}. Toca llamar para iniciar la llamada.", "I opened the dialer with ${contact.name}'s number. Tap call to place it.")
+            else msg("No pude abrir el marcador.", "I couldn't open the dialer."),
+        )
     }
 
     // CALL_PHONE is checked through ContactResolver.hasCallPermission() just below; lint cannot see through that.
@@ -486,69 +614,101 @@ class FastActionExecutor(
         if (!resolver.hasCallPermission()) {
             askForPermissions()
             val r = dialInstead(contact, number)
-            return r.copy(message = if (r.success) "I'm not allowed to place calls yet, so I opened the dialer with ${contact.name}'s number. Tap call." else r.message)
+            return r.copy(
+                message = if (r.success) {
+                    msg("Todavía no tengo permiso para llamar directo, así que abrí el marcador con el número de ${contact.name}. Toca llamar.", "I'm not allowed to place calls yet, so I opened the dialer with ${contact.name}'s number. Tap call.")
+                } else r.message,
+            )
         }
-        if (!startIntent(Intent(Intent.ACTION_CALL, uriFor(number)))) return Result(true, false, "I couldn't start the call to ${contact.name}.")
+        if (!startIntent(Intent(Intent.ACTION_CALL, uriFor(number)))) return Result(true, false, msg("No pude iniciar la llamada a ${contact.name}.", "I couldn't start the call to ${contact.name}."))
         if (!resolver.hasPhoneStatePermission()) {
-            return Result(true, true, "I've asked Android to call ${contact.name}. I can't confirm that it connected.", irreversible = true)
+            return Result(true, true, msg("Le pedí a Android llamar a ${contact.name}. No puedo confirmar si conectó.", "I've asked Android to call ${contact.name}. I can't confirm that it connected."), irreversible = true)
         }
-        return if (waitUntil(7_000) { resolver.inCall() }) Result(true, true, "Calling ${contact.name}.", irreversible = true)
-        else Result(true, false, "I asked Android to call ${contact.name}, but the call didn't start.", irreversible = true)
+        return if (waitUntil(7_000) { resolver.inCall() }) Result(true, true, msg("Llamando a ${contact.name}.", "Calling ${contact.name}."), irreversible = true)
+        else Result(true, false, msg("Le pedí a Android llamar a ${contact.name}, pero la llamada no inició.", "I asked Android to call ${contact.name}, but the call didn't start."), irreversible = true)
     }
 
     // ---- Things Jarvis can answer itself ----
 
     private fun ask(kind: QueryKind): Result = when (kind) {
-        QueryKind.TIME -> Result(true, true, "It's ${SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date())}.")
-        QueryKind.DATE -> Result(true, true, "Today is ${SimpleDateFormat("EEEE, d MMMM", Locale.getDefault()).format(Date())}.")
+        QueryKind.TIME -> {
+            if (es) {
+                val time = SimpleDateFormat("HH:mm", Locale("es", "CL")).format(Date())
+                Result(true, true, "Son las $time.")
+            } else {
+                Result(true, true, "It's ${SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date())}.")
+            }
+        }
+        QueryKind.DATE -> {
+            if (es) {
+                val date = SimpleDateFormat("EEEE d 'de' MMMM", Locale("es", "CL")).format(Date())
+                Result(true, true, "Hoy es $date.")
+            } else {
+                Result(true, true, "Today is ${SimpleDateFormat("EEEE, d MMMM", Locale.getDefault()).format(Date())}.")
+            }
+        }
         QueryKind.BATTERY -> {
             val bm = app.getSystemService(BatteryManager::class.java)
             val level = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
-            Result(true, true, "Battery is at $level percent${if (bm.isCharging) " and charging" else ""}.")
+            Result(
+                true,
+                true,
+                msg(
+                    "La batería está en $level por ciento${if (bm.isCharging) " y cargando" else ""}.",
+                    "Battery is at $level percent${if (bm.isCharging) " and charging" else ""}.",
+                ),
+            )
         }
     }
 
     private fun setMode(mode: AiMode): Result {
         settings.aiMode = mode
-        val msg = when (mode) {
-            AiMode.AUTO -> "Automatic mode. I'll pick the local or cloud model for each request."
-            AiMode.ONLINE -> "Online mode. I'll prefer your cloud models."
-            AiMode.OFFLINE -> "Offline mode. Only the local model will answer."
+        val out = when (mode) {
+            AiMode.AUTO -> msg("Modo automático. Elegiré el modelo local o en la nube según la solicitud.", "Automatic mode. I'll pick the local or cloud model for each request.")
+            AiMode.ONLINE -> msg("Modo en línea. Usaré primero tus modelos en la nube.", "Online mode. I'll prefer your cloud models.")
+            AiMode.OFFLINE -> msg("Modo sin conexión. Solo responderá el modelo local.", "Offline mode. Only the local model will answer.")
         }
-        return Result(true, true, msg)
+        return Result(true, true, out)
     }
 
     private fun runtimeControl(action: RuntimeAction): Result {
         val rt = EmbeddedRuntime.get(app)
-        if (!rt.isSupported()) return Result(true, false, "This build doesn't include the on-device model runtime.")
+        if (!rt.isSupported()) return Result(true, false, msg("Esta compilación no incluye el motor de IA local.", "This build doesn't include the on-device model runtime."))
         val s = rt.status
         return when (action) {
             RuntimeAction.DOWNLOAD -> when {
-                rt.hasModel() -> Result(true, true, "The on-device model is already installed.")
-                s.phase == EmbeddedRuntime.Phase.DOWNLOADING -> Result(true, true, "It's already downloading${if (s.percent >= 0) ", ${s.percent} percent done" else ""}.")
+                rt.hasModel() -> Result(true, true, msg("El modelo local ya está instalado.", "The on-device model is already installed."))
+                s.phase == EmbeddedRuntime.Phase.DOWNLOADING -> Result(
+                    true,
+                    true,
+                    msg(
+                        "Ya se está descargando${if (s.percent >= 0) ", va en ${s.percent} por ciento" else ""}.",
+                        "It's already downloading${if (s.percent >= 0) ", ${s.percent} percent done" else ""}.",
+                    ),
+                )
                 else -> {
                     rt.startDownloadIfNeeded(allowMobileData = true) // the user asked for it explicitly
-                    Result(true, true, "Starting the download of the on-device model, about 1 gigabyte. I'll tell you when it's ready.")
+                    Result(true, true, msg("Iniciando la descarga del modelo local, pesa cerca de 1 gigabyte. Te aviso cuando esté listo.", "Starting the download of the on-device model, about 1 gigabyte. I'll tell you when it's ready."))
                 }
             }
             RuntimeAction.STATUS -> Result(true, true, when (s.phase) {
-                EmbeddedRuntime.Phase.RUNNING -> "The on-device model is running."
-                EmbeddedRuntime.Phase.STARTING -> "The on-device model is starting."
-                EmbeddedRuntime.Phase.DOWNLOADING -> "The on-device model is downloading${if (s.percent >= 0) ", ${s.percent} percent" else ""}."
-                EmbeddedRuntime.Phase.NO_MODEL -> "The on-device model isn't downloaded yet. Say download the offline model."
-                EmbeddedRuntime.Phase.FAILED -> "The on-device model has a problem. ${s.detail}"
-                EmbeddedRuntime.Phase.STOPPED -> "The on-device model is installed and will start when needed."
-                EmbeddedRuntime.Phase.NO_BINARY -> "This build doesn't include the on-device model runtime."
+                EmbeddedRuntime.Phase.RUNNING -> msg("El modelo local está en ejecución.", "The on-device model is running.")
+                EmbeddedRuntime.Phase.STARTING -> msg("El modelo local se está iniciando.", "The on-device model is starting.")
+                EmbeddedRuntime.Phase.DOWNLOADING -> msg("El modelo local se está descargando${if (s.percent >= 0) ", ${s.percent} por ciento" else ""}.", "The on-device model is downloading${if (s.percent >= 0) ", ${s.percent} percent" else ""}.")
+                EmbeddedRuntime.Phase.NO_MODEL -> msg("El modelo local todavía no se descarga. Di descargar modelo local.", "The on-device model isn't downloaded yet. Say download the offline model.")
+                EmbeddedRuntime.Phase.FAILED -> msg("El modelo local tuvo un problema. ${s.detail}", "The on-device model has a problem. ${s.detail}")
+                EmbeddedRuntime.Phase.STOPPED -> msg("El modelo local está instalado y se iniciará cuando haga falta.", "The on-device model is installed and will start when needed.")
+                EmbeddedRuntime.Phase.NO_BINARY -> msg("Esta compilación no incluye el motor de IA local.", "This build doesn't include the on-device model runtime.")
             })
         }
     }
 
     private fun setLanguage(lang: String): Result {
         settings.speechLanguage = lang
-        return if (lang == "hi") {
-            Result(true, true, "Okay. I'll listen for Hindi and Hinglish with Google speech recognition, and answer in English.")
-        } else {
-            Result(true, true, "Okay. English with offline recognition.")
+        return when (lang) {
+            "es" -> Result(true, true, "Listo. Voy a escuchar y responder en español de Chile.")
+            "hi" -> Result(true, true, "Okay. I'll listen for Hindi and Hinglish with Google speech recognition, and answer in English.")
+            else -> Result(true, true, "Okay. English with offline recognition.")
         }
     }
 
@@ -556,32 +716,38 @@ class FastActionExecutor(
 
     /** Carries out a memory request. Only called for sentences the user spoke. */
     fun handleMemory(intent: MemoryIntent): Result {
-        val store = memory() ?: return Result(true, false, "My memory isn't available right now.")
+        val store = memory() ?: return Result(true, false, msg("Mi memoria no está disponible ahora.", "My memory isn't available right now."))
         return when (intent) {
             is MemoryIntent.TeachApp -> teach(store, intent)
             is MemoryIntent.TeachPhrase -> {
-                if (SensitiveFilter.isSensitive(intent.phrase) || SensitiveFilter.isSensitive(intent.meaning)) Result(true, false, SensitiveFilter.REFUSAL)
+                if (SensitiveFilter.isSensitive(intent.phrase) || SensitiveFilter.isSensitive(intent.meaning)) Result(true, false, SensitiveFilter.refusal(settings.speechLanguage))
                 else {
                     store.addPhraseCorrection(intent.phrase, intent.meaning)
-                    Result(true, true, "Got it. When I hear \"${intent.phrase}\", I'll understand \"${intent.meaning}\".")
+                    Result(true, true, msg("Listo. Cuando escuche “${intent.phrase}”, entenderé “${intent.meaning}”.", "Got it. When I hear \"${intent.phrase}\", I'll understand \"${intent.meaning}\"."))
                 }
             }
             is MemoryIntent.Remember -> {
-                if (SensitiveFilter.isSensitive(intent.text)) return Result(true, false, SensitiveFilter.REFUSAL)
+                if (SensitiveFilter.isSensitive(intent.text)) return Result(true, false, SensitiveFilter.refusal(settings.speechLanguage))
                 val id = store.addFact(intent.text, intent.style)
-                if (id >= 0) Result(true, true, if (intent.style) "Okay, I'll keep that in mind." else "Okay, I'll remember that.")
-                else Result(true, false, "I couldn't save that.")
+                if (id >= 0) Result(true, true, if (intent.style) msg("Listo, lo tendré en cuenta.", "Okay, I'll keep that in mind.") else msg("Listo, lo voy a recordar.", "Okay, I'll remember that."))
+                else Result(true, false, msg("No pude guardar eso.", "I couldn't save that."))
             }
             is MemoryIntent.Forget -> {
                 val n = store.forget(intent.what)
-                if (n > 0) Result(true, true, "Okay, I forgot $n ${if (n == 1) "thing" else "things"}.")
-                else Result(true, true, "I don't have anything saved about that.")
+                if (n > 0) Result(true, true, msg("Listo, olvidé $n ${if (n == 1) "recuerdo" else "recuerdos"}.", "Okay, I forgot $n ${if (n == 1) "thing" else "things"}."))
+                else Result(true, true, msg("No tengo nada guardado sobre eso.", "I don't have anything saved about that."))
             }
             MemoryIntent.ListAll -> {
                 val items = store.all()
-                if (items.isEmpty()) Result(true, true, "I haven't saved anything yet.")
-                else Result(true, true, "I remember ${items.size} ${if (items.size == 1) "thing" else "things"}. " +
-                    "The latest: ${items.take(3).joinToString("; ") { it.title }}. Open Memories in Jarvis to see or change them.")
+                if (items.isEmpty()) Result(true, true, msg("Todavía no guardo nada.", "I haven't saved anything yet."))
+                else Result(
+                    true,
+                    true,
+                    msg(
+                        "Recuerdo ${items.size} ${if (items.size == 1) "cosa" else "cosas"}. Lo último: ${items.take(3).joinToString("; ") { it.title }}. Abre Recuerdos en Jarvis para verlo o cambiarlo.",
+                        "I remember ${items.size} ${if (items.size == 1) "thing" else "things"}. The latest: ${items.take(3).joinToString("; ") { it.title }}. Open Memories in Jarvis to see or change them.",
+                    ),
+                )
             }
         }
     }
@@ -592,17 +758,24 @@ class FastActionExecutor(
         val entry = target.app
         if (entry == null) {
             return if (target.ambiguous.isNotEmpty()) {
-                Result(true, false, "${t.target} matches ${target.ambiguous.joinToString(" and ") { it.label }}. Please say the full app name.")
+                Result(
+                    true,
+                    false,
+                    msg(
+                        "${t.target} coincide con ${target.ambiguous.joinToString(" y ") { it.label }}. Di el nombre completo de la app.",
+                        "${t.target} matches ${target.ambiguous.joinToString(" and ") { it.label }}. Please say the full app name.",
+                    ),
+                )
             } else {
-                Result(true, false, "I couldn't find an app called ${t.target}, so I didn't save that.")
+                Result(true, false, msg("No encontré una app llamada ${t.target}, así que no lo guardé.", "I couldn't find an app called ${t.target}, so I didn't save that."))
             }
         }
         val already = AppMatcher.match(t.phrase, apps) { runCatching { store.appAlias(it) }.getOrNull() }.app
         if (already?.packageName == entry.packageName) {
-            return Result(true, true, "I already understand \"${t.phrase}\" as ${entry.label}.")
+            return Result(true, true, msg("Ya entiendo “${t.phrase}” como ${entry.label}.", "I already understand \"${t.phrase}\" as ${entry.label}."))
         }
         store.addAlias(t.phrase, entry.packageName, entry.label)
-        return Result(true, true, "Got it. When you say \"${t.phrase}\", I'll open ${entry.label}.")
+        return Result(true, true, msg("Listo. Cuando digas “${t.phrase}”, abriré ${entry.label}.", "Got it. When you say \"${t.phrase}\", I'll open ${entry.label}."))
     }
 
     /** Saves "[phrase] -> [entry]" after the user repeated a failed command with the right name. */

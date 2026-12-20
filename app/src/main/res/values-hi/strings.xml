@@ -244,4 +244,8 @@
     <string name="steps_load_failed">दर्ज कदम लोड नहीं हो सके।</string>
     <string name="no_steps">इस काम के लिए कोई कदम दर्ज नहीं हुआ।</string>
     <string name="step_of">कदम %1$d / %2$d\n\n%3$s</string>
+    <string name="accessibility_service_label">Jarvis फोन नियंत्रण</string>
+    <string name="lang_es">स्पेनिश (चिली) · Google</string>
+    <string name="lang_es_hint">स्पेनिश (es-CL) में Android की आवाज़ पहचान का उपयोग करता है और आपकी क्लाउड आवाज़ या फ़ोन की स्पेनिश आवाज़ में जवाब देता है। जगाने वाला वाक्य Hey Jarvis ही रहेगा।</string>
+    <string name="https_required">कृपया विश्वसनीय प्रमाणपत्र वाला HTTPS पता उपयोग करें।</string>
 </resources>

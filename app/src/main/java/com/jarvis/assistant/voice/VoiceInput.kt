@@ -565,8 +565,12 @@ class VoiceInput(private val context: Context, private val onWake: () -> Unit) {
         /** Quiet needed when the words so far end mid-sentence ("... and", "... then", "search for"). */
         const val CONTINUATION_MS = 3500L
         /** Words after which a sentence is not finished. */
-        private val CONTINUES = setOf("and", "then", "also", "plus", "but", "after", "before", "so", "to", "for", "with",
-            "the", "a", "an", "of", "in", "on", "into", "aur", "phir", "fir", "uske", "baad", "ke")
+        private val CONTINUES = setOf(
+            "and", "then", "also", "plus", "but", "after", "before", "so", "to", "for", "with",
+            "the", "a", "an", "of", "in", "on", "into", "aur", "phir", "fir", "uske", "baad", "ke",
+            "y", "e", "o", "u", "pero", "despues", "después", "luego", "entonces", "para", "con",
+            "en", "de", "del", "al", "el", "la", "los", "las", "un", "una", "que", "por", "hacia",
+        )
 
         /** True when [text] stops in the middle of a sentence, so more is coming. */
         fun endsMidSentence(text: String): Boolean = words(text).lastOrNull() in CONTINUES
@@ -583,7 +587,10 @@ class VoiceInput(private val context: Context, private val onWake: () -> Unit) {
         private const val MAX_BLOCKED_RESTARTS = 2   // after that, assume the phone really outputs digital silence
 
         /** Words that mean "be quiet" when said over Jarvis. */
-        val STOP_WORDS = setOf("stop", "wait", "cancel", "quiet", "enough", "pause", "hold", "shush")
+        val STOP_WORDS = setOf(
+            "stop", "wait", "cancel", "quiet", "enough", "pause", "hold", "shush",
+            "para", "detente", "basta", "cancela", "cancelar", "silencio", "espera", "callate", "cállate", "pausa",
+        )
 
         /** Lower-case words, letters and apostrophes only. */
         fun words(text: String): List<String> =
@@ -626,8 +633,14 @@ class VoiceInput(private val context: Context, private val onWake: () -> Unit) {
         /** "Stop", "never mind" and the like: the user wants Jarvis to stop, not to do something. */
         fun isStopCommand(text: String): Boolean {
             val t = words(text).joinToString(" ")
-            return t in setOf("stop", "stop it", "stop that", "stop talking", "cancel", "cancel that", "never mind", "nevermind",
-                "shut up", "be quiet", "quiet", "enough", "that's enough", "thats enough", "okay stop", "ok stop", "wait", "hold on", "no stop")
+                .replace('á', 'a').replace('é', 'e').replace('í', 'i').replace('ó', 'o').replace('ú', 'u')
+            return t in setOf(
+                "stop", "stop it", "stop that", "stop talking", "cancel", "cancel that", "never mind", "nevermind",
+                "shut up", "be quiet", "quiet", "enough", "that's enough", "thats enough", "okay stop", "ok stop", "wait", "hold on", "no stop",
+                "para", "parar", "detente", "detener", "basta", "ya basta", "cancela", "cancela eso", "cancelar",
+                "dejalo", "no importa", "olvidalo", "silencio", "callate", "deja de hablar", "no hables",
+                "espera", "espera un poco", "ok para", "listo para", "no para",
+            )
         }
         private const val MIN_SPEECH_LEVEL = 0.02f
 
@@ -635,7 +648,7 @@ class VoiceInput(private val context: Context, private val onWake: () -> Unit) {
         /** The longest command: long enough for several steps said in one go. */
         const val MAX_COMMAND_MS = 30_000L
 
-        private val LEADING_YES = Regex("^(?i)yes[,.!?]*\\s+")
+        private val LEADING_YES = Regex("^(?i)(?:yes[,.!?]*|s[ií][,.!?]+|sí)\\s+")
 
         /**
          * Removes the wake word (and anything before it) from the front of a transcript, plus Jarvis's
@@ -661,7 +674,7 @@ class VoiceInput(private val context: Context, private val onWake: () -> Unit) {
                     }
                 }
             }
-            val rest = words.drop(cut).joinToString(" ").trimStart(',', '.', '!', '?', ' ')
+            val rest = words.drop(cut).joinToString(" ").trimStart(',', '.', '!', '?', '¿', '¡', ' ')
             return LEADING_YES.replace(rest, "").trim().replaceFirstChar { it.uppercase() }
         }
 

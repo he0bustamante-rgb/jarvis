@@ -7,7 +7,11 @@ import java.time.ZoneId
 
 /** Jarvis's voice: how it greets and what short acknowledgements it uses. Pure logic. */
 object Persona {
-    enum class Daypart(val word: String) { MORNING("morning"), AFTERNOON("afternoon"), EVENING("evening") }
+    enum class Daypart(val word: String, val wordEs: String) {
+        MORNING("morning", "buenos días"),
+        AFTERNOON("afternoon", "buenas tardes"),
+        EVENING("evening", "buenas noches"),
+    }
 
     fun daypart(hour: Int): Daypart = when (hour) {
         in 4..11 -> Daypart.MORNING
@@ -15,11 +19,31 @@ object Persona {
         else -> Daypart.EVENING
     }
 
+    private fun spanishDaypart(hour: Int): Daypart = when (hour) {
+        in 4..11 -> Daypart.MORNING
+        in 12..19 -> Daypart.AFTERNOON
+        else -> Daypart.EVENING
+    }
+
     /** First wake of the day, when nothing has been asked yet. */
     fun greeting(hour: Int): String = "Hello sir, good ${daypart(hour).word}. What's the task for today?"
 
+    fun greeting(hour: Int, speechLanguage: String): String =
+        if (ReplyLanguage.isSpanish(speechLanguage)) {
+            "Hola, ${spanishDaypart(hour).wordEs}. ¿En qué te ayudo hoy?"
+        } else {
+            greeting(hour)
+        }
+
     /** First wake of the day, when a command came with it: the greeting is folded into the reply. */
     fun greetingPrefix(hour: Int): String = "Good ${daypart(hour).word}, sir."
+
+    fun greetingPrefix(hour: Int, speechLanguage: String): String =
+        if (ReplyLanguage.isSpanish(speechLanguage)) {
+            spanishDaypart(hour).wordEs.replaceFirstChar { it.uppercase() } + "."
+        } else {
+            greetingPrefix(hour)
+        }
 
     /** All three greetings, so the voice can pre-render them and speak them with no delay. */
     val ALL_GREETINGS: List<String> = Daypart.entries.map { "Hello sir, good ${it.word}. What's the task for today?" }
@@ -27,15 +51,21 @@ object Persona {
     /** Short acknowledgements for slow requests. Never used for instant commands. */
     val ACKNOWLEDGEMENTS = listOf("One moment.", "Let me check.", "Working on it.", "Give me a second.")
 
+    val ACKNOWLEDGEMENTS_ES = listOf("Un momento.", "Déjame revisar.", "En eso estoy.", "Dame un segundo.")
+
+    fun acknowledgements(speechLanguage: String): List<String> =
+        if (ReplyLanguage.isSpanish(speechLanguage)) ACKNOWLEDGEMENTS_ES else ACKNOWLEDGEMENTS
+
     /** Picks an acknowledgement, never the same one twice in a row. */
     class AckPicker(private val random: java.util.Random = java.util.Random()) {
         private var last = -1
 
-        fun next(): String {
-            var i = random.nextInt(ACKNOWLEDGEMENTS.size)
-            if (i == last) i = (i + 1) % ACKNOWLEDGEMENTS.size
+        fun next(speechLanguage: String = "en"): String {
+            val pool = acknowledgements(speechLanguage)
+            var i = random.nextInt(pool.size)
+            if (i == last) i = (i + 1) % pool.size
             last = i
-            return ACKNOWLEDGEMENTS[i]
+            return pool[i]
         }
     }
 }
@@ -65,8 +95,10 @@ class DailyGreeting(
     }
 
     /** The greeting to speak now, or null when today's greeting was already given. Marks it as given. */
-    fun takeGreeting(): String? = if (isDue()) Persona.greeting(hour()).also { markGreeted() } else null
+    fun takeGreeting(speechLanguage: String = "en"): String? =
+        if (isDue()) Persona.greeting(hour(), speechLanguage).also { markGreeted() } else null
 
     /** Same, for a reply that already carries the user's command. */
-    fun takePrefix(): String? = if (isDue()) Persona.greetingPrefix(hour()).also { markGreeted() } else null
+    fun takePrefix(speechLanguage: String = "en"): String? =
+        if (isDue()) Persona.greetingPrefix(hour(), speechLanguage).also { markGreeted() } else null
 }

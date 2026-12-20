@@ -1,5 +1,8 @@
 package com.jarvis.assistant.tasks
 
+import com.jarvis.assistant.persona.ReplyLanguage
+import java.text.Normalizer
+
 /**
  * What a task needs from the phone, which decides what may run at the same time:
  *  - INSTANT: finishes in moments and does not use the screen (volume, flashlight, time, memory). Runs alongside anything.
@@ -24,10 +27,18 @@ class TrackedTask(val id: Int, val text: String, val type: TaskType, val started
 
 data class CancelOutcome(val task: TrackedTask, val wasRunning: Boolean) {
     /** What can honestly be said about the cancel. Nothing is claimed to be undone. */
-    fun message(): String = when {
-        !wasRunning -> "That was already finished."
-        task.irreversibleDone -> "I stopped the rest, but part of it was already done and I can't undo that."
-        else -> "Cancelled."
+    fun message(speechLanguage: String = "en"): String = if (ReplyLanguage.isSpanish(speechLanguage)) {
+        when {
+            !wasRunning -> "Eso ya había terminado."
+            task.irreversibleDone -> "Detuve el resto, pero una parte ya se había completado y no se puede deshacer."
+            else -> "Cancelado."
+        }
+    } else {
+        when {
+            !wasRunning -> "That was already finished."
+            task.irreversibleDone -> "I stopped the rest, but part of it was already done and I can't undo that."
+            else -> "Cancelled."
+        }
     }
 }
 
@@ -100,10 +111,17 @@ class TaskBoard(private val now: () -> Long, private val keep: Int = 50) {
         return id != foregroundId
     }
 
-    /** One sentence about what is running, for "what are you doing?". */
+    /** One sentence about what is running, for "what are you doing?" / "¿qué estás haciendo?". */
     @Synchronized
-    fun describeRunning(): String {
+    fun describeRunning(speechLanguage: String = "en"): String {
         val r = tasks.filter { it.running }
+        if (ReplyLanguage.isSpanish(speechLanguage)) {
+            if (r.isEmpty()) return "No hay nada en ejecución ahora mismo."
+            return r.joinToString(" ") { t ->
+                val where = if (t.background) "en segundo plano" else "ahora"
+                "Estoy trabajando en “${t.text.take(60)}” $where."
+            }
+        }
         if (r.isEmpty()) return "Nothing is running right now."
         return r.joinToString(" ") { t ->
             val where = if (t.background) "in the background" else "now"
@@ -118,9 +136,16 @@ class TaskBoard(private val now: () -> Long, private val keep: Int = 50) {
 object Interrupt {
     data class Decision(val cancel: TrackedTask?, val note: String?)
 
-    fun forNewTask(newType: TaskType, foreground: TrackedTask?): Decision = when {
+    fun forNewTask(newType: TaskType, foreground: TrackedTask?, speechLanguage: String = "en"): Decision = when {
         newType == TaskType.INSTANT || foreground == null -> Decision(null, null)
-        foreground.irreversibleDone -> Decision(foreground, "Part of the earlier task was already done, and I can't undo that.")
+        foreground.irreversibleDone -> Decision(
+            foreground,
+            if (ReplyLanguage.isSpanish(speechLanguage)) {
+                "Una parte de la tarea anterior ya se había completado y no se puede deshacer."
+            } else {
+                "Part of the earlier task was already done, and I can't undo that."
+            },
+        )
         else -> Decision(foreground, null)
     }
 }
@@ -133,22 +158,49 @@ sealed interface TaskControl {
 
     companion object {
         private val OPT = RegexOption.IGNORE_CASE
-        private val CANCEL = Regex("""^\W*(?:please\s+)?(?:cancel|stop|abort|drop|forget|never\s?mind|rehne\s+do|rehne\s+de|chhodo|chodo)(?:\s+(?:that|it|this))?(?:\s+(?:task|request|command|action))?(?:\s+karo)?\W*$""", OPT)
-        private val CANCEL_THEN = Regex("""^\W*(?:please\s+)?(?:cancel|stop|abort|drop|never\s?mind|rehne\s+do|rehne\s+de|chhodo|chodo)(?:\s+(?:that|it|this))?(?:\s+(?:task|request|command|action))?[\s,.;:-]+(?:and\s+|then\s+|aur\s+)?(.+?)\W*$""", OPT)
-        private val BACKGROUND = Regex("""^\W*(?:please\s+)?(?:(?:put|run|do|keep|move|send|leave)(?:\s+(?:that|it|this))?(?:\s+task)?\s+(?:in|to|into|on)\s+(?:the\s+)?background|background\s+(?:it|that|this)|(?:isko|usko|ise|use)?\s*background\s+(?:me|mein)\s+(?:daal\s+do|chalao|chalne\s+do|rakho))(?:[\s,.;:-]+(?:and\s+|then\s+|aur\s+)?(.+?))?\W*$""", OPT)
-        private val STATUS = Regex("""^\W*(?:what(?:'s| is| are)?\s+(?:you\s+doing|running|happening)|what\s+are\s+you\s+working\s+on|any\s+tasks?\s+running|task\s+status|status\s+of\s+(?:the\s+)?task|kya\s+kar\s+rahe\s+ho)\W*$""", OPT)
+        private val LATIN_MARKS = Regex("""[\u0300-\u036F]""")
+        private fun fold(s: String) = Normalizer.normalize(s, Normalizer.Form.NFD).replace(LATIN_MARKS, "")
+
+        private val CANCEL = Regex(
+            """^\W*(?:(?:please|por\s+favor)\s+)?(?:cancel|stop|abort|drop|forget|never\s?mind|rehne\s+do|rehne\s+de|chhodo|chodo|cancela|cancelar|deten|detente|detener|para|parar|aborta|olvidalo|dejalo|no\s+importa)(?:\s+(?:that|it|this|eso|esto|lo|la|esta))?(?:\s+(?:task|request|command|action|tarea|instruccion|accion))?(?:\s+karo)?\W*$""",
+            OPT,
+        )
+        private val CANCEL_THEN = Regex(
+            """^\W*(?:(?:please|por\s+favor)\s+)?(?:cancel|stop|abort|drop|never\s?mind|rehne\s+do|rehne\s+de|chhodo|chodo|cancela|cancelar|deten|detente|para|aborta|dejalo|no\s+importa)(?:\s+(?:that|it|this|eso|esto|la|esta))?(?:\s+(?:task|request|command|action|tarea|instruccion|accion))?[\s,.;:-]+(?:and\s+|then\s+|aur\s+|y\s+|y\s+luego\s+|luego\s+|mejor\s+)?(.+?)\W*$""",
+            OPT,
+        )
+        private val BACKGROUND = Regex(
+            """^\W*(?:(?:please|por\s+favor)\s+)?(?:(?:put|run|do|keep|move|send|leave)(?:\s+(?:that|it|this))?(?:\s+task)?\s+(?:in|to|into|on)\s+(?:the\s+)?background|background\s+(?:it|that|this)|(?:isko|usko|ise|use)?\s*background\s+(?:me|mein)\s+(?:daal\s+do|chalao|chalne\s+do|rakho)|(?:pon|ponlo|deja|dejalo|pasa|pasalo|manda|mandalo|sigue|siguilo|continua)(?:\s+(?:eso|esto|la\s+tarea|esta\s+tarea))?\s+(?:en|a)\s+segundo\s+plano|en\s+segundo\s+plano)(?:[\s,.;:-]+(?:and\s+|then\s+|aur\s+|y\s+|luego\s+)?(.+?))?\W*$""",
+            OPT,
+        )
+        private val STATUS = Regex(
+            """^\W*(?:what(?:'s| is| are)?\s+(?:you\s+doing|running|happening)|what\s+are\s+you\s+working\s+on|any\s+tasks?\s+running|task\s+status|status\s+of\s+(?:the\s+)?task|kya\s+kar\s+rahe\s+ho|que\s+estas\s+haciendo|en\s+que\s+estas\s+trabajando|que\s+haces|hay\s+alguna\s+tarea(?:\s+corriendo|\s+en\s+curso)?|estado\s+de\s+la\s+tarea|que\s+esta\s+corriendo)\W*$""",
+            OPT,
+        )
 
         fun parse(raw: String): TaskControl? {
-            val text = raw.trim()
-            if (text.isEmpty()) return null
-            BACKGROUND.matchEntire(text)?.let { return Background(it.groupValues[1].trim().ifEmpty { null }) }
-            if (STATUS.matches(text)) return Status
-            if (CANCEL.matches(text)) return Cancel(null)
-            CANCEL_THEN.matchEntire(text)?.let { m ->
-                val rest = m.groupValues[1].trim()
-                if (rest.isNotEmpty()) return Cancel(rest)
+            val trimmed = raw.trim()
+            if (trimmed.isEmpty()) return null
+            val folded = fold(trimmed)
+            BACKGROUND.matchEntire(folded)?.let { m ->
+                val rest = sliceTail(trimmed, m.groups[1])
+                return Background(rest)
+            }
+            if (STATUS.matches(folded)) return Status
+            if (CANCEL.matches(folded)) return Cancel(null)
+            CANCEL_THEN.matchEntire(folded)?.let { m ->
+                val rest = sliceTail(trimmed, m.groups[1])
+                if (!rest.isNullOrEmpty()) return Cancel(rest)
             }
             return null
+        }
+
+        private fun sliceTail(original: String, group: MatchGroup?): String? {
+            val g = group ?: return null
+            val v = g.value.trim()
+            if (v.isEmpty()) return null
+            // Preserve accents from original string when lengths match, otherwise return folded value.
+            return if (original.length == fold(original).length) original.substring(g.range.first, g.range.last + 1).trim() else v
         }
     }
 }

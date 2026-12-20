@@ -59,6 +59,9 @@ class LocalServerManager(context: Context, private val settings: Settings) {
         return result
     }
 
+    private val es get() = com.jarvis.assistant.persona.ReplyLanguage.isSpanish(settings.speechLanguage)
+    private fun msg(esText: String, enText: String) = if (es) esText else enText
+
     /**
      * Gets the server at [baseUrl] ready. Returns true when it answers. If it is down, asks Termux to start it. With
      * [hasAlternative] (another model can answer) it does not wait; otherwise it waits up to [START_WAIT_MS].
@@ -68,7 +71,7 @@ class LocalServerManager(context: Context, private val settings: Settings) {
         if (h == ServerHealth.State.OK) return true
         if (h == ServerHealth.State.DOWN) requestStart()
         if (hasAlternative) return false
-        status("Starting my local model…")
+        status(msg("Iniciando el modelo local…", "Starting my local model…"))
         val deadline = SystemClock.elapsedRealtime() + START_WAIT_MS
         try {
             while (SystemClock.elapsedRealtime() < deadline) {
@@ -84,12 +87,12 @@ class LocalServerManager(context: Context, private val settings: Settings) {
 
     /** One sentence for the user about why the local model is not available. */
     fun explainFailure(): String = when (lastStart) {
-        StartResult.NO_TERMUX -> "Termux isn't installed, so I can't start the local model."
-        StartResult.NO_PERMISSION -> "Jarvis needs the Termux 'run commands' permission to start the local model."
-        StartResult.DISABLED -> "The local model isn't running and auto-start is off."
+        StartResult.NO_TERMUX -> msg("Termux no está instalado, así que no puedo iniciar el modelo local.", "Termux isn't installed, so I can't start the local model.")
+        StartResult.NO_PERMISSION -> msg("Jarvis necesita el permiso de Termux para ejecutar comandos y abrir el modelo local.", "Jarvis needs the Termux 'run commands' permission to start the local model.")
+        StartResult.DISABLED -> msg("El modelo local no está corriendo y el inicio automático está desactivado.", "The local model isn't running and auto-start is off.")
         StartResult.FAILED, StartResult.SENT, StartResult.THROTTLED ->
-            "The local model didn't start. Run the Termux setup once, as described in the install notes."
-        null -> "The local model isn't running."
+            msg("El modelo local no pudo iniciarse. Ejecuta una vez la configuración de Termux indicada en la guía.", "The local model didn't start. Run the Termux setup once, as described in the install notes.")
+        null -> msg("El modelo local no está en ejecución.", "The local model isn't running.")
     }
 
     companion object {

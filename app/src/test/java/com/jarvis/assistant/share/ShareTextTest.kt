@@ -60,7 +60,7 @@ class ShareTextTest {
     }
 
     @Test fun onlyAnExplicitTapProcessesTheEditedTextAndOfflineNeedsNoService() {
-        val settings = Settings(app).apply { aiMode = AiMode.OFFLINE; embeddedRuntimeEnabled = false }
+        val settings = Settings(app).apply { speechLanguage = "en"; aiMode = AiMode.OFFLINE; embeddedRuntimeEnabled = false }
         ActivityScenario.launch<ShareTextActivity>(share("Open Maps").setClass(app, ShareTextActivity::class.java)).use { scenario ->
             scenario.onActivity { a ->
                 assertEquals("Open Maps", a.findViewById<EditText>(R.id.passage).text.toString())

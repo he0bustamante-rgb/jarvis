@@ -46,10 +46,10 @@ class AppTips(userText: String, private val labelOf: (String) -> String?) {
 
         private val WHATSAPP = listOf(
             "To find a chat, tap the search icon or search bar at the top of the Chats tab and type the name.",
-            "The message box is usually labelled \"Message\". The Send button only appears after typing; when the box is empty that spot is the voice note button, so don't hold it.",
+            "The message box is usually labelled \"Message\" or \"Mensaje\". The Send (Enviar) button only appears after typing; when the box is empty that spot is the voice note button, so don't hold it.",
         )
         private val SETTINGS = listOf(
-            "Use the search field at the top (\"Search settings\") instead of scrolling through menus.",
+            "Use the search field at the top (\"Search settings\" / \"Buscar en configuración\") instead of scrolling through menus.",
         )
 
         /** Built-in tips by package. Kept general so they stay true across app updates. */
@@ -58,29 +58,29 @@ class AppTips(userText: String, private val labelOf: (String) -> String?) {
             "com.whatsapp.w4b" to WHATSAPP,
             "com.google.android.youtube" to listOf(
                 "Search with the magnifying glass button at the top, type the query and press enter.",
-                "An ad may play before a video; a \"Skip\" button usually appears after a few seconds.",
+                "An ad may play before a video; a \"Skip\" or \"Saltar\" button usually appears after a few seconds.",
             ),
             "com.android.chrome" to listOf(
-                "The address bar at the top (\"Search or type URL\") accepts both web addresses and searches; type, then press enter.",
+                "The address bar at the top (\"Search or type URL\" / \"Busca o escribe una URL\") accepts both web addresses and searches; type, then press enter.",
             ),
             "com.google.android.gm" to listOf(
-                "Start a new email with the \"Compose\" button at the bottom right. Fill in To, Subject and the body, then tap the Send icon at the top.",
+                "Start a new email with the \"Compose\" or \"Redactar\" button at the bottom right. Fill in To (Para), Subject (Asunto) and the body, then tap the Send (Enviar) icon at the top.",
             ),
             "com.google.android.apps.maps" to listOf(
-                "Use the \"Search here\" box at the top. After choosing a place, the \"Directions\" button starts a route.",
+                "Use the \"Search here\" / \"Buscar aquí\" box at the top. After choosing a place, the \"Directions\" / \"Cómo llegar\" button starts a route.",
             ),
             "com.android.settings" to SETTINGS,
             "com.google.android.apps.messaging" to listOf(
-                "Start a new conversation with \"Start chat\" at the bottom right, then type the name or number in the To field.",
+                "Start a new conversation with \"Start chat\" / \"Iniciar chat\" at the bottom right, then type the name or number in the To (Para) field.",
             ),
             "org.telegram.messenger" to listOf(
                 "To find a chat, tap the search icon at the top right of the chat list and type the name.",
             ),
             "com.spotify.music" to listOf(
-                "Open the Search tab at the bottom, then tap the search field at the top and type.",
+                "Open the Search (Buscar) tab at the bottom, then tap the search field at the top and type.",
             ),
             "com.android.vending" to listOf(
-                "Search with the bar at the top (\"Search apps & games\"). Ask the user before tapping Install on a paid app.",
+                "Search with the bar at the top (\"Search apps & games\" / \"Buscar apps y juegos\"). Ask the user before tapping Install (Instalar) on a paid app.",
             ),
         )
     }

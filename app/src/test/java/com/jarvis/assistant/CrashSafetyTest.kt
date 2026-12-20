@@ -72,6 +72,7 @@ class CrashSafetyTest {
 
     @Test
     fun kokoroFailingFallsBackAndStillFinishesSpeaking() {
+        Settings(ctx).speechLanguage = "en"
         fakeInstall(Kokoro.modelDir(ctx), listOf("voices.bin", "model.int8.onnx", "tokens.txt"))
         val speaker = Speaker(ctx)
         assertTrue(speaker.usingKokoro)

@@ -23,6 +23,18 @@ class ReplyLanguageTest {
     }
 
     @Test
+    fun spanishRecognitionAndSystemVoiceUseSpanish() {
+        assertEquals("es-CL", ReplyLanguage.recognizerTag("es", Locale.US))
+        assertEquals("es-MX", ReplyLanguage.recognizerTag("es", Locale("es", "MX")))
+        assertEquals("es-CL", ReplyLanguage.recognizerTag("es", Locale("es")))
+        assertEquals("es-CL", ReplyLanguage.recognizerTag("es", Locale("es", "CL")))
+        assertEquals("es-ES", ReplyLanguage.systemVoiceTag("es", Locale("es", "ES")))
+        assertEquals("es-CL", ReplyLanguage.systemVoiceTag("es", Locale.US))
+        assertEquals("en-US", ReplyLanguage.systemVoiceTag("hi", Locale.US))
+        assertTrue(ReplyLanguage.instruction("es").contains("Spanish"))
+    }
+
+    @Test
     fun chatPromptAsksForEnglishInBothModes() {
         val en = JarvisService.chatPrompt("en")
         val hi = JarvisService.chatPrompt("hi")

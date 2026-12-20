@@ -33,7 +33,7 @@ class Speaker(context: Context, private val offlineOnly: Boolean = false) {
     /** Whether the current speech can report its loudness (everything except Android's voice). */
     @Volatile private var measurable = false
 
-    val usingKokoro get() = settings.voiceEngine == "kokoro" && kokoroReady
+    val usingKokoro get() = settings.speechLanguage != "es" && settings.voiceEngine == "kokoro" && kokoroReady
 
     private val kokoroReady get() = Kokoro.isInstalled(app) && !Kokoro.failed
 
@@ -51,8 +51,11 @@ class Speaker(context: Context, private val offlineOnly: Boolean = false) {
         configurationError = null
         speakingWithSystem = false
         speakingWithKokoro = false
-        if (offlineOnly) {
-            if (kokoroReady) {
+        if (settings.speechLanguage == "es" && !offlineOnly) {
+            // Spanish replies use the Android voice engine, not the English-only Kokoro model.
+            speakWithSystem(text, onDone)
+        } else if (offlineOnly) {
+            if (kokoroReady && settings.speechLanguage != "es") {
                 speakingWithKokoro = true
                 Kokoro.speak(app, text, settings.kokoroSpeaker, settings.voiceSpeed, onDone)
             }
@@ -89,7 +92,7 @@ class Speaker(context: Context, private val offlineOnly: Boolean = false) {
         speakingWithSystem = true
         measurable = false
         // Replies are in English, so read them with an English voice whatever the phone's language is.
-        system.locale = java.util.Locale.forLanguageTag(ReplyLanguage.englishTag())
+        system.locale = java.util.Locale.forLanguageTag(ReplyLanguage.systemVoiceTag(settings.speechLanguage))
         system.speak(text, onDone)
     }
 
@@ -98,7 +101,7 @@ class Speaker(context: Context, private val offlineOnly: Boolean = false) {
      * meanwhile. Only Kokoro uses this; the other voices start quickly enough without it.
      */
     fun prepare(text: String) {
-        if (cloudConfig() == null && kokoroReady && settings.voiceEngine != "system") {
+        if (settings.speechLanguage != "es" && cloudConfig() == null && kokoroReady && settings.voiceEngine != "system") {
             Kokoro.prepare(app, text, settings.kokoroSpeaker, settings.voiceSpeed)
         }
     }

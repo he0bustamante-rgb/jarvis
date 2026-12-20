@@ -244,4 +244,6 @@
     <string name="steps_load_failed">दर्ज कदम लोड नहीं हो सके।</string>
     <string name="no_steps">इस काम के लिए कोई कदम दर्ज नहीं हुआ।</string>
     <string name="step_of">कदम %1$d / %2$d\n\n%3$s</string>
+    <string name="lang_es">स्पेनिश · सिस्टम की आवाज़ पहचान</string>
+    <string name="lang_es_hint">Android की आवाज़ पहचान का उपयोग करता है (इंटरनेट की ज़रूरत हो सकती है) और स्पेनिश सिस्टम आवाज़ में जवाब देता है। जगाने वाला वाक्य Hey Jarvis ही रहेगा।</string>
 </resources>

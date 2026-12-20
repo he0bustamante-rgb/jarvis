@@ -11,7 +11,9 @@ object ReplyLanguage {
 
     /** One line for the model, given with every request. [speechLanguage] is "en" or "hi" (see Settings). */
     fun instruction(speechLanguage: String): String =
-        if (speechLanguage == "hi") {
+        if (speechLanguage == "es") {
+            "Understand the user's Spanish request and respond in natural Spanish (es-CL)."
+        } else if (speechLanguage == "hi") {
             "The user may speak Hindi or Hinglish. Understand it, but always answer in English, in Latin letters, " +
                 "because your voice speaks English only."
         } else {
@@ -23,9 +25,17 @@ object ReplyLanguage {
      * phone's language, so a phone set to Hindi heard English commands as Hindi.
      */
     fun recognizerTag(speechLanguage: String, phone: Locale = Locale.getDefault()): String = when {
+        speechLanguage == "es" -> spanishTag(phone)
         speechLanguage == "hi" -> "hi-IN"
         else -> englishTag(phone)
     }
+
+    /** Use the phone's Spanish locale, or Chilean Spanish as the fallback. */
+    fun spanishTag(phone: Locale = Locale.getDefault()): String =
+        if (phone.language == "es" && phone.country.isNotEmpty()) "es-${phone.country}" else "es-CL"
+
+    fun systemVoiceTag(speechLanguage: String, phone: Locale = Locale.getDefault()): String =
+        if (speechLanguage == "es") spanishTag(phone) else englishTag(phone)
 
     /** English for the phone's region where that is a common variant (India, UK...), otherwise US English. */
     fun englishTag(phone: Locale = Locale.getDefault()): String = when {

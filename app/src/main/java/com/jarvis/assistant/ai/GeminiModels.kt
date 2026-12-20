@@ -20,15 +20,16 @@ object GeminiModels {
 
     fun isGemini(config: ProviderConfig) = config.preset.id == "gemini"
 
-    /** Models that can't hold a conversation with tools, or are meant for something else. */
+    /** Models that can't hold a conversation with tools, are retired for new users, or are meant for something else. */
     private val NOT_FOR_CHAT = listOf(
         "tts", "image", "embedding", "embed", "live", "audio", "native", "vision", "aqa", "computer-use", "robotics",
-        "learnlm", "gemma", "imagen", "veo", "exp-", "-exp", "thinking", "deep-research",
+        "learnlm", "gemma", "imagen", "veo", "exp-", "-exp", "thinking", "deep-research", "argon", "transcribe", "decision",
     )
 
     /**
-     * The best general model among [ids] ("gemini-2.5-flash" or "models/gemini-2.5-flash"): stable before preview, then
-     * the newest version, then Flash (quick enough for a voice assistant) before Pro before Flash-Lite. Null if none fit.
+     * The best general model among [ids] ("gemini-2.5-flash" or "models/gemini-2.5-flash"): stable before preview, fast
+     * everyday chat tiers (Flash / Hydrogen / Helium / Flash-Lite) ahead of slow/paid-only tiers (Carbon / Neon), then
+     * the newest version, then Flash before Pro before Flash-Lite. Null if none fit.
      */
     fun pick(ids: List<String>): String? = ids
         .map { it.removePrefix("models/").trim() }
@@ -36,6 +37,7 @@ object GeminiModels {
         .distinct()
         .sortedWith(
             compareBy<String> { if ("preview" in it || "latest" in it) 1 else 0 }
+                .thenBy { if ("carbon" in it || "neon" in it) 1 else 0 }
                 .thenByDescending { version(it) }
                 .thenBy { tier(it) }
                 .thenBy { it.length },
@@ -48,6 +50,8 @@ object GeminiModels {
     private fun tier(id: String): Int = when {
         "flash-lite" in id -> 2
         "flash" in id -> 0
+        "hydrogen" in id -> 0
+        "helium" in id -> 0
         "pro" in id -> 1
         else -> 3
     }

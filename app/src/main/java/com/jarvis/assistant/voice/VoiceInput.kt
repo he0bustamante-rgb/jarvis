@@ -32,7 +32,12 @@ object WakeModel {
     const val JOINER = "joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx"
     val KEEP_FILES = setOf(ENCODER, DECODER, JOINER, "tokens.txt")
     /** BPE tokens from the model's bpe.model, with per-keyword boost (:) and threshold (#). Tuned: 18/18 hits, 0/60 false alarms. */
-    const val KEYWORDS = "▁HE Y ▁JA R VI S :2.0 #0.1 @HEY_JARVIS\n▁JA R VI S :2.0 #0.15 @JARVIS\n"
+    const val KEYWORDS =
+        "▁HE Y ▁JA R VI S :2.0 #0.1 @HEY_JARVIS\n" +
+        "▁JA R VI S :2.0 #0.15 @JARVIS\n" +
+        "▁O Y E ▁JA R VI S :2.0 #0.1 @OYE_JARVIS\n" +
+        "▁HE Y ▁HA R VI S :2.0 #0.15 @HEY_HARVIS\n" +
+        "▁O Y E ▁HA R VI S :2.0 #0.15 @OYE_HARVIS\n"
     /** Listened for while Jarvis speaks: "stop" cuts it off even when the words are drowned by its own voice. */
     const val STOP_KEYWORD = "▁ST O P :2.0 #0.15 @STOP"
     fun dir(context: Context) = File(context.filesDir, "kws")
@@ -80,6 +85,9 @@ class VoiceInput(private val context: Context, private val onWake: () -> Unit) {
     private var capturedPhrase = ""
 
     @Volatile var wakeEnabled = true
+
+    /** Whether wake-word hits should buffer audio for the offline English recognizer instead of returning immediately. */
+    @Volatile var captureAfterWake = true
 
     /** Use the phone's echo cancellation so the user can talk over Jarvis. Applies when the microphone next opens. */
     @Volatile var echoCancellation = true
@@ -229,6 +237,12 @@ class VoiceInput(private val context: Context, private val onWake: () -> Unit) {
     /** Opens the microphone and starts listening (for the wake word, and for commands when asked). */
     fun start() {
         if (released || running || (spotter == null && recognizer == null)) return
+        synchronized(lock) {
+            if (command == null) {
+                capturing = false
+                afterWake.clear()
+            }
+        }
         running = true
         val gen = ++generation
         thread = Thread({ loop(gen) }, "jarvis-mic").apply { start() }
@@ -238,6 +252,10 @@ class VoiceInput(private val context: Context, private val onWake: () -> Unit) {
     fun stop() {
         running = false
         generation++
+        synchronized(lock) {
+            capturing = false
+            afterWake.clear()
+        }
         thread?.let { if (it !== Thread.currentThread()) it.join(1500) }
         thread = null
     }
@@ -440,7 +458,7 @@ class VoiceInput(private val context: Context, private val onWake: () -> Unit) {
                                 afterWake.clear()
                                 capturedPhrase = if (hit == "CUSTOM") phrase else ""
                                 afterWake.addAll(recent) // includes "Jarvis" itself; clean() strips it from the text
-                                capturing = recognizer != null
+                                capturing = captureAfterWake && recognizer != null
                             }
                             recent.clear()
                             speechSinceWake = false

@@ -37,4 +37,18 @@ class GeminiModelsTest {
         assertTrue(GeminiModels.isAuto(""))
         assertTrue(GeminiModels.isAuto("Auto"))
     }
+
+    @Test
+    fun skipsRetiredArgonAndPrefersFastFreeModelsOverCarbonAndNeon() {
+        val ids = listOf(
+            "models/gemini-4-argon",
+            "models/gemini-4-carbon",
+            "models/gemini-4-neon",
+            "models/gemini-4-hydrogen",
+            "models/gemini-3.8-flash",
+            "models/gemini-3.5-flash-lite",
+        )
+        assertEquals("gemini-4-hydrogen", GeminiModels.pick(ids))
+        assertEquals("gemini-3.8-flash", GeminiModels.pick(ids.filterNot { "hydrogen" in it }))
+    }
 }

@@ -260,4 +260,20 @@ class SpanishChileAdaptationTest {
             controller.destroy()
         }
     }
+
+    @Test
+    fun spanishVoiceFallbackAndWakeKeywordsAreConfigured() {
+        val settings = Settings(app)
+        assertEquals("es", settings.speechLanguage)
+        assertEquals("system", settings.voiceEngine)
+        settings.speechLanguage = "en"
+        assertEquals("kokoro", settings.voiceEngine)
+
+        assertEquals(
+            listOf("es-CL", "es-419", "es-ES", null),
+            com.jarvis.assistant.voice.CommandListener.languageCandidates("es-CL"),
+        )
+        assertTrue(com.jarvis.assistant.voice.WakeModel.KEYWORDS.contains("@OYE_JARVIS"))
+        assertTrue(com.jarvis.assistant.voice.WakeModel.KEYWORDS.contains("@HEY_HARVIS"))
+    }
 }

@@ -145,6 +145,7 @@ class ModelEditActivity : AppCompatActivity() {
                     ui.testResult.setTextColor(color(R.color.danger))
                     ui.testResult.text = "✗ ${it.message?.take(300) ?: it.javaClass.simpleName}"
                 }
+                ui.scroll.post { ui.scroll.fullScroll(View.FOCUS_DOWN) }
             }
         }.start()
     }

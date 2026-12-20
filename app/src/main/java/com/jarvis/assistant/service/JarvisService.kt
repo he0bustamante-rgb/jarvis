@@ -256,7 +256,15 @@ class JarvisService : Service() {
                     update(msg("Di “${settings.wakePromptPhrase}”", "Say \"${settings.wakePromptPhrase}\""))
                 }
             }
-            ACTION_LISTEN -> if (state == State.IDLE) onWakeWord()
+            ACTION_LISTEN -> {
+                if (state == State.LISTENING_COMMAND) {
+                    google.cancel()
+                    voice.cancelCommand()
+                    interruptSpeech()
+                    state = State.IDLE
+                }
+                if (state == State.IDLE) onWakeWord()
+            }
             ACTION_TOGGLE_ISLAND -> settings.showIsland = !settings.showIsland // applied by the preference listener
         }
         return START_STICKY
@@ -480,6 +488,7 @@ class JarvisService : Service() {
                 ),
             )
         } else {
+            voice.cancelCommand()
             voice.stop() // Google's recognizer needs the microphone
             val heard: (String?) -> Unit = { text -> onHeard(text, followUp) }
             val listenOnline = {
@@ -514,8 +523,9 @@ class JarvisService : Service() {
             }
             text.isNullOrBlank() -> {
                 state = State.IDLE
-                update(msg("No alcancé a escucharte", "Didn't catch that"))
-                say(msg("Disculpa, no alcancé a escucharte.", "Sorry, I didn't catch that."), interruptible = true, public = true) { island { it.hide() }; resumeListening() }
+                val err = if (!useOfflineAsr) google.lastErrorMessage(es) else null
+                update(err ?: msg("No alcancé a escucharte", "Didn't catch that"))
+                say(err ?: msg("Disculpa, no alcancé a escucharte.", "Sorry, I didn't catch that."), interruptible = true, public = true) { island { it.hide() }; resumeListening() }
             }
             VoiceInput.isStopCommand(text) -> {
                 val said = cancelForeground()
@@ -1111,6 +1121,7 @@ class JarvisService : Service() {
         voice.load { error ->
             if (destroyed || state != State.IDLE) return@load
             voice.wakeEnabled = settings.wakeWordEnabled
+            voice.captureAfterWake = useOfflineAsr
             when {
                 error != null -> update(error)
                 !settings.wakeWordEnabled -> { voice.stop(); update(msg("Listo. Toca el micrófono para hablar.", "Ready. Tap the mic to talk.")) }

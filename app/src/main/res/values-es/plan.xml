@@ -1,0 +1,19 @@
+<resources>
+    <string name="plan_create">Crear evento</string>
+    <string name="plan_review">Revisa tu plan</string>
+    <string name="plan_title">Título del evento</string>
+    <string name="plan_place">Lugar</string>
+    <string name="plan_packing">Cosas para llevar</string>
+    <string name="plan_choose_date">Elegir fecha</string>
+    <string name="plan_choose_time">Elegir hora local</string>
+    <string name="plan_confirm_date">Confirmar fecha · %1$s</string>
+    <string name="plan_confirm_time">Elegir hora local para “%1$s”</string>
+    <string name="plan_open">Abrir evento en el calendario</string>
+    <string name="plan_reminder">Crear recordatorio de cosas por llevar · 30 min antes</string>
+    <string name="plan_bring">Llevar %1$s</string>
+    <string name="plan_calendar_review">Revisa cada borrador, elige la alerta que prefieras y guárdalo en tu calendario.</string>
+    <string name="plan_no_calendar">Ninguna aplicación de calendario pudo abrir este borrador. Tus cambios siguen aquí.</string>
+    <string name="plan_clock_gap">Por el cambio de hora, esa hora local no existe ese día. Elige otra hora.</string>
+    <string name="plan_clock_overlap">Esa hora se repite por el cambio de hora. Elige el desfase respecto a UTC.</string>
+    <string name="plan_reopen">Abre Crear evento otra vez para revisar el mensaje.</string>
+</resources>

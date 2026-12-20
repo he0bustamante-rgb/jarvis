@@ -1,0 +1,45 @@
+<resources>
+    <string name="routines">Rutinas</string>
+    <string name="routine_create">Crear tu propia rutina</string>
+    <string name="routine_edit">Editar rutina</string>
+    <string name="routine_edit_named">Editar %1$s</string>
+    <string name="routine_run">Ejecutar</string>
+    <string name="routine_run_named">Ejecutar %1$s</string>
+    <string name="routine_name">Nombre de la rutina</string>
+    <string name="routine_add">Agregar acción</string>
+    <string name="routine_add_notes">Agregar tu app de notas</string>
+    <string name="routine_preview">Vista previa y guardar</string>
+    <string name="routine_name_needed">Escribe un nombre que puedas decirle a Jarvis.</string>
+    <string name="routine_steps_needed">Agrega al menos una acción.</string>
+    <string name="routine_duplicate">Ya existe otra rutina con ese nombre.</string>
+    <string name="routine_step_row">%1$d. %2$s</string>
+    <string name="routine_delete_ask">¿Eliminar la rutina “%1$s”?</string>
+    <string name="routine_change">Cambiar acción</string>
+    <string name="routine_up">Subir</string>
+    <string name="routine_down">Bajar</string>
+    <string name="routine_remove">Quitar paso</string>
+    <string name="routine_action">Elegir una acción</string>
+    <string name="routine_volume">Volumen multimedia (%)</string>
+    <string name="routine_timer">Temporizador (minutos)</string>
+    <string name="routine_app">Abrir una aplicación</string>
+    <string name="routine_volume_value">Dejar volumen multimedia en %1$d%%</string>
+    <string name="routine_timer_value">Iniciar temporizador de %1$d min</string>
+    <string name="routine_app_value">Abrir %1$s</string>
+    <string name="routine_range">Ingresa un número entre %1$d y %2$d.</string>
+    <string name="routine_no_apps">No hay aplicaciones disponibles para abrir.</string>
+    <string name="routine_app_missing">La aplicación elegida ya no está disponible en este celular.</string>
+    <string name="routine_stopped">Rutina detenida.</string>
+    <string name="routine_progress">Paso %1$d de %2$d. %3$s.</string>
+    <string name="routine_failed">%1$s %2$s</string>
+    <string name="routine_continue_hint">Di o escribe “continuar rutina” para saltar este paso y seguir con el resto, o “cancelar” para detenerla.</string>
+    <string name="routine_done">Listo, terminó %1$s.</string>
+    <plurals name="routine_partial">
+        <item quantity="one">Terminó %1$s. Se saltó %2$d paso.</item>
+        <item quantity="other">Terminó %1$s. Se saltaron %2$d pasos.</item>
+    </plurals>
+    <string name="routine_busy">Otra tarea sigue usando la pantalla. Intenta ejecutar la rutina en un momento.</string>
+    <string name="routine_not_paused">No hay ninguna rutina en pausa para continuar.</string>
+    <string name="routine_not_found">No encontré esa rutina. Revisa su nombre en Inicio → Rutinas.</string>
+    <string name="routine_voice_hint">Di el nombre de la rutina o escríbelo en Inicio.</string>
+    <string name="routine_volume_failed">Android no pudo cambiar el volumen multimedia al nivel pedido.</string>
+</resources>

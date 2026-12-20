@@ -243,7 +243,6 @@ class OpenAiCompatibleSession(
                 }
             }
             if (response.code in setOf(502, 503, 504) && gemini && switches < MAX_MODEL_SWITCHES) {
-                // Google free-tier models occasionally return 503 (high demand): temporarily skip it and switch models.
                 GeminiModels.markLimited(config, model, 120_000L)
                 val other = runCatching { GeminiModels.alternative(http, config, model) }.getOrNull()
                 if (other != null) {

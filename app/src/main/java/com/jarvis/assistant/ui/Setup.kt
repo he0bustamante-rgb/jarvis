@@ -59,11 +59,7 @@ object Setup {
         Item.PHONE_CONTROL -> isAccessibilityEnabled(context)
         Item.BACKGROUND -> context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName)
         Item.WAKE_WORD -> WakeModel.isInstalled(context)
-        Item.SPEECH -> if (com.jarvis.assistant.persona.ReplyLanguage.isSpanish(com.jarvis.assistant.Settings(context).speechLanguage)) {
-            com.jarvis.assistant.voice.SpanishSpeechModel.isInstalled(context)
-        } else {
-            SpeechModel.isInstalled(context)
-        }
+        Item.SPEECH -> SpeechModel.isInstalled(context)
         Item.VOICE -> Kokoro.isInstalled(context)
     }
 
@@ -154,13 +150,7 @@ object Downloads {
             val error = try {
                 when (item) {
                     Setup.Item.VOICE -> ModelDownloader.downloadKokoro(context, report)
-                    Setup.Item.SPEECH -> {
-                        if (com.jarvis.assistant.persona.ReplyLanguage.isSpanish(com.jarvis.assistant.Settings(context).speechLanguage)) {
-                            ModelDownloader.downloadSpanishSpeech(context, report)
-                        } else {
-                            ModelDownloader.downloadSpeech(context, report)
-                        }
-                    }
+                    Setup.Item.SPEECH -> ModelDownloader.downloadSpeech(context, report)
                     else -> ModelDownloader.downloadWakeWord(context, report)
                 }
                 null
@@ -175,9 +165,6 @@ object Downloads {
                 progress.remove(item)
                 if (error != null) errors[item] = error
                 notifyListeners()
-                if (error == null && (item == Setup.Item.WAKE_WORD || item == Setup.Item.SPEECH) && com.jarvis.assistant.service.JarvisService.running) {
-                    runCatching { com.jarvis.assistant.service.JarvisService.start(context, com.jarvis.assistant.service.JarvisService.ACTION_WAKE_SETTINGS) }
-                }
                 Toast.makeText(context, error ?: context.getString(R.string.item_installed, context.getString(item.title)), Toast.LENGTH_SHORT).show()
             }
         }.start()

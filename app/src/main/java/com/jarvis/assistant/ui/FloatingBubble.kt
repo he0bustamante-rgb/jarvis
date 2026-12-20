@@ -88,9 +88,8 @@ class FloatingBubble(private val service: AccessibilityService) {
 
     private fun onTap() {
         val phase = if (JarvisService.running) JarvisService.phase else Phase.OFF
-        when {
-            phase == Phase.LISTENING || phase == Phase.WORKING || JarvisService.speaking ->
-                service.startService(Intent(service, JarvisService::class.java).setAction(JarvisService.ACTION_STOP_TASK))
+        when (phase) {
+            Phase.LISTENING, Phase.WORKING -> service.startService(Intent(service, JarvisService::class.java).setAction(JarvisService.ACTION_STOP_TASK))
             else -> {
                 if (!runCatching { JarvisService.start(service, JarvisService.ACTION_LISTEN) }.getOrDefault(false)) { openApp(); return }
                 // Some phones refuse to start the microphone from the background; then the app starts it.

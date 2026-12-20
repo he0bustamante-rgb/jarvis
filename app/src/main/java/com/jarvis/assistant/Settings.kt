@@ -219,8 +219,7 @@ class Settings(context: Context) {
      * cloud voice in [CLOUD_VOICES] ("openai", "gemini", "elevenlabs", "fish", "custom").
      */
     var voiceEngine: String
-        get() = prefs.getString("voice_engine", null)
-            ?: if (com.jarvis.assistant.persona.ReplyLanguage.isSpanish(speechLanguage)) "system" else "kokoro"
+        get() = prefs.getString("voice_engine", "kokoro")!!
         set(v) = prefs.edit().putString("voice_engine", v).apply()
 
     var kokoroSpeaker: Int

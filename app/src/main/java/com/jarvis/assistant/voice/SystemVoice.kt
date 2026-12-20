@@ -1,7 +1,6 @@
 package com.jarvis.assistant.voice
 
 import android.content.Context
-import android.media.AudioAttributes
 import android.os.Handler
 import android.os.Looper
 import android.speech.tts.TextToSpeech
@@ -41,16 +40,6 @@ class SystemVoice(context: Context) : VoiceEngine {
             main.removeCallbacks(initTimeout)
             initDone = true
             ready = status == TextToSpeech.SUCCESS
-            if (ready) {
-                runCatching {
-                    tts.setAudioAttributes(
-                        AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_ASSISTANT)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                            .build(),
-                    )
-                }
-            }
             flushQueued(failed = !ready)
         }
     }

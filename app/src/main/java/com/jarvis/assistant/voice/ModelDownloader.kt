@@ -19,10 +19,16 @@ object ModelDownloader {
         prune(WakeModel.dir(context), WakeModel.KEEP_FILES)
     }
 
-    /** Offline speech recognition for commands (57 MB download). */
+    /** Offline English speech recognition for commands (57 MB download). */
     fun downloadSpeech(context: Context, progress: (Int) -> Unit) {
         download(context, SpeechModel.URL, SpeechModel.dir(context), progress, ::openTarBz2)
         prune(SpeechModel.dir(context), SpeechModel.KEEP_FILES)
+    }
+
+    /** Offline Spanish speech recognition and wake detection (Kroko streaming zipformer, ~65 MB download). */
+    fun downloadSpanishSpeech(context: Context, progress: (Int) -> Unit) {
+        download(context, SpanishSpeechModel.URL, SpanishSpeechModel.dir(context), progress, ::openTarBz2)
+        prune(SpanishSpeechModel.dir(context), SpanishSpeechModel.KEEP_FILES)
     }
 
     /** Deletes everything in [dir] except [keep] (sample audio, unused model variants). */

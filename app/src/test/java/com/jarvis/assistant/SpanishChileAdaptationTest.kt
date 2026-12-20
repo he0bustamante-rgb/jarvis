@@ -275,5 +275,18 @@ class SpanishChileAdaptationTest {
         )
         assertTrue(com.jarvis.assistant.voice.WakeModel.KEYWORDS.contains("@OYE_JARVIS"))
         assertTrue(com.jarvis.assistant.voice.WakeModel.KEYWORDS.contains("@HEY_HARVIS"))
+        assertTrue(com.jarvis.assistant.voice.WakeModel.KEYWORDS.contains("@HEY_YARVIS"))
+        assertTrue(com.jarvis.assistant.voice.SpanishSpeechModel.URL.contains("es-kroko"))
+
+        // Native Spanish wake matching (including phonetic transcriptions from es-kroko)
+        for (hit in listOf("Hey Jarvis", "Oye Jarvis", "Hola Jarvis", "Jarvis", "Ey Harris", "Oye Harri", "Ey Jarbis", "Oye Yarvis")) {
+            assertTrue(hit, VoiceInput.matchesSpanishWake(hit))
+        }
+        for (miss in listOf("Buenos días en Santiago", "Abre WhatsApp", "Oye Juan ven para acá", "Hola María cómo estás", "Pon una alarma")) {
+            assertFalse(miss, VoiceInput.matchesSpanishWake(miss))
+        }
+        assertEquals("Qué hora es", VoiceInput.clean("Ey Harris qué hora es"))
+        assertEquals("Abre WhatsApp", VoiceInput.clean("Oye Harri, abre WhatsApp"))
+        assertEquals("Pon una alarma", VoiceInput.clean("Hola Jarvis pon una alarma"))
     }
 }

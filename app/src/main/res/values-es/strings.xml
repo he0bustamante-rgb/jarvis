@@ -124,7 +124,7 @@
     <string name="mode_auto_hint">Las preguntas cortas y simples usan el modelo local. Las más complejas, de actualidad o control del teléfono usan modelos en la nube cuando hay internet.</string>
     <string name="mode_online_hint">Primero los modelos en la nube; si no hay internet, usa el modelo del celular.</string>
     <string name="mode_offline_hint">Solo responde el modelo del celular. Nada sale de tu teléfono.</string>
-    <string name="lang_es_hint">Usa el reconocimiento de voz de Android en español de Chile (es-CL) y responde en español con tu voz en la nube o la voz en español del celular. La frase de activación sigue siendo Hey Jarvis.</string>
+    <string name="lang_es_hint">Usa el reconocimiento sin conexión en español (si está descargado) para escuchar “Hey Jarvis / Oye Jarvis”, respetar tus pausas e interrumpir hablando; si no, usa el reconocimiento de Android en español de Chile (es-CL).</string>
     <string name="lang_hi_hint">Usa el reconocimiento de voz de Google (puede requerir internet). La frase de activación funciona sin conexión y las respuestas se hablan en inglés.</string>
     <string name="lang_en_hint">Reconocimiento sin conexión en el celular. Solo inglés.</string>
     <string name="models_title">Modelos</string>
@@ -203,7 +203,7 @@
     <string name="item_wake_title">Frase de activación</string>
     <string name="item_wake_sub">Detector sin conexión de “Hey Jarvis” · 17 MB</string>
     <string name="item_speech_title">Reconocimiento sin conexión</string>
-    <string name="item_speech_sub">Reconoce instrucciones en inglés sin conexión · 57 MB</string>
+    <string name="item_speech_sub">Reconoce tu voz y “Hey Jarvis / Oye Jarvis” en español sin conexión · 65 MB</string>
     <string name="item_voice_title">Voz Kokoro</string>
     <string name="item_voice_sub">Voz local en inglés · 100 MB</string>
     <string name="toast_a11y">Busca “Aplicaciones instaladas” (o “Descargadas”) y luego “Control del teléfono Jarvis”.</string>

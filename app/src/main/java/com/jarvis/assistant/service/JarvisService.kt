@@ -151,6 +151,7 @@ class JarvisService : Service() {
     private val privacyPrefs by lazy { getSharedPreferences("jarvis", MODE_PRIVATE) }
     private val modeChanged = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == "ai_mode" && !destroyed) endPrivateWork()
+        if (key == "speech_language" && !destroyed && state == State.IDLE) resumeListening()
         // The island switch (Settings or the notification) takes effect at once, also in the middle of a task.
         if (key == "island" && !destroyed) applyIslandSetting()
     }
@@ -252,12 +253,12 @@ class JarvisService : Service() {
             ACTION_RUN -> intent.getStringExtra(EXTRA_TASK)?.let { runTask(it) }
             ACTION_WAKE_SETTINGS -> {
                 voice.customWakePhrase = settings.customWakePhrase
-                if (state == State.IDLE && voice.hasWakeWord && settings.wakeWordEnabled) {
-                    update(msg("Di “${settings.wakePromptPhrase}”", "Say \"${settings.wakePromptPhrase}\""))
-                }
+                voice.spanishMode = es
+                if (state == State.IDLE) resumeListening()
             }
             ACTION_LISTEN -> {
-                if (state == State.LISTENING_COMMAND) {
+                if (state == State.LISTENING_COMMAND || state == State.WORKING || speaking) {
+                    if (state == State.WORKING) cancelForeground()
                     google.cancel()
                     voice.cancelCommand()
                     interruptSpeech()
@@ -333,6 +334,7 @@ class JarvisService : Service() {
         unregisterReceiver(screenOff)
         privacyPrefs.unregisterOnSharedPreferenceChangeListener(modeChanged)
         running = false
+        speaking = false
         phase = Phase.OFF
         status = if (::settings.isInitialized && es) "Apagado" else "Offline"
         statusListener?.invoke(status)
@@ -379,9 +381,13 @@ class JarvisService : Service() {
     private fun say(text: String, interruptible: Boolean = false, public: Boolean = false, then: () -> Unit = {}) {
         if (locked && !public && text != UNLOCK_PROMPT && text != UNLOCK_PROMPT_ES) { main.post(then); return }
         val id = ++speechId
+        speaking = true
+        JarvisAccessibilityService.instance?.bubble?.refresh()
         val bargeIn = interruptible && settings.interruptByTalking && voice.canTranscribe && voice.isListening
         if (bargeIn) voice.listenWhileSpeaking(text) { stop -> onBargeIn(stop) } else voice.muted = true
         afterSpeech = {
+            speaking = false
+            JarvisAccessibilityService.instance?.bubble?.refresh()
             voice.stopListeningWhileSpeaking()
             // After muted speech, let the speaker's echo die away before listening again.
             main.postDelayed({ voice.muted = false; then() }, if (bargeIn) 0L else 150L)
@@ -393,6 +399,8 @@ class JarvisService : Service() {
     private fun finishSpeech() {
         val then = afterSpeech ?: return
         afterSpeech = null
+        speaking = false
+        JarvisAccessibilityService.instance?.bubble?.refresh()
         island { if (it.isShowing) it.speakingDone() }
         then()
     }
@@ -400,7 +408,9 @@ class JarvisService : Service() {
     /** Stops talking now, carrying on as if the speech had finished. */
     private fun stopSpeaking() {
         speechId++
+        speaking = false
         speaker.stop()
+        JarvisAccessibilityService.instance?.bubble?.refresh()
         if (afterSpeech != null) finishSpeech() else island { if (it.isShowing) it.speakingDone() }
     }
 
@@ -409,9 +419,11 @@ class JarvisService : Service() {
         streamerFor?.second?.cancel()
         speechId++
         afterSpeech = null
+        speaking = false
         voice.stopListeningWhileSpeaking()
         voice.muted = false
         speaker.stop()
+        JarvisAccessibilityService.instance?.bubble?.refresh()
         island { if (it.isShowing) it.speakingDone() }
     }
 
@@ -494,15 +506,15 @@ class JarvisService : Service() {
             val listenOnline = {
                 if (!locked && settings.aiMode != AiMode.OFFLINE) google.listen(googleLanguage(), heard) else heard(null)
             }
-            if (followUp) listenOnline() else say(wakePrompt(), then = listenOnline)
+            if (followUp) listenOnline() else say(wakePrompt()) { main.postDelayed(listenOnline, 250L) }
         }
     }
 
     /** What Jarvis says when woken and the user has not started speaking: the day's first greeting, otherwise "¿Sí?"/"Yes?". */
     private fun wakePrompt(): String = greeting.takeGreeting(settings.speechLanguage) ?: msg("¿Sí?", "Yes?")
 
-    /** Offline English recognition, unless the user chose Spanish or Hindi/Hinglish (then Android/Google recognizer is used). */
-    private val useOfflineAsr get() = voice.canTranscribe && settings.speechLanguage == "en"
+    /** Offline Kroko recognition for both Spanish (es-kroko) and English (en-kroko); Hindi uses Google's recognizer. */
+    private val useOfflineAsr get() = voice.canTranscribe && (settings.speechLanguage == "en" || settings.speechLanguage == "es")
 
     private fun googleLanguage(): String = ReplyLanguage.recognizerTag(settings.speechLanguage)
 
@@ -1118,6 +1130,7 @@ class JarvisService : Service() {
     private fun resumeListening() {
         if (destroyed || !settings.switchedOn || state != State.IDLE) return
         voice.echoCancellation = settings.interruptByTalking
+        voice.spanishMode = es
         voice.load { error ->
             if (destroyed || state != State.IDLE) return@load
             voice.wakeEnabled = settings.wakeWordEnabled
@@ -1125,7 +1138,7 @@ class JarvisService : Service() {
             when {
                 error != null -> update(error)
                 !settings.wakeWordEnabled -> { voice.stop(); update(msg("Listo. Toca el micrófono para hablar.", "Ready. Tap the mic to talk.")) }
-                !voice.hasWakeWord -> update(msg("Listo. Descarga la frase de activación en Configuración para usar “${settings.wakePromptPhrase}”.", "Ready. Download the wake word in Settings to use \"${settings.wakePromptPhrase}\"."))
+                !voice.hasWakeWord -> update(msg("Listo. Descarga la frase de activación o el reconocimiento en español en Configuración.", "Ready. Download the wake word in Settings to use \"${settings.wakePromptPhrase}\"."))
                 else -> { voice.start(); update(msg("Di “${settings.wakePromptPhrase}”", "Say \"${settings.wakePromptPhrase}\"")) }
             }
         }
@@ -1324,6 +1337,8 @@ class JarvisService : Service() {
 
         @Volatile var running = false
             private set
+        @Volatile var speaking = false
+            private set
         @Volatile var phase = Phase.OFF
             private set
         @Volatile var status = "Off"
@@ -1333,7 +1348,7 @@ class JarvisService : Service() {
         @Volatile var lastResult: String? = null
             private set
         @androidx.annotation.VisibleForTesting
-        fun resetForTest() { lastTask = null; lastResult = null; status = "Off"; phase = Phase.OFF }
+        fun resetForTest() { lastTask = null; lastResult = null; status = "Off"; phase = Phase.OFF; speaking = false }
 
         /** Set by the visible activity to mirror status changes. Called on the main thread. */
         var statusListener: ((String) -> Unit)? = null

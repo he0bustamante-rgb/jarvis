@@ -35,9 +35,17 @@ object WakeModel {
     const val KEYWORDS =
         "▁HE Y ▁JA R VI S :2.0 #0.1 @HEY_JARVIS\n" +
         "▁JA R VI S :2.0 #0.15 @JARVIS\n" +
+        "▁HE Y ▁ Y AR VI S :2.0 #0.1 @HEY_YARVIS\n" +
+        "▁HE Y ▁JA R B IS :2.0 #0.1 @HEY_JARBIS\n" +
+        "▁HE Y ▁ Y AR B IS :2.0 #0.1 @HEY_YARBIS\n" +
+        "▁HE Y ▁HA R VI S :2.0 #0.12 @HEY_HARVIS\n" +
+        "▁HE Y ▁HA R B IS :2.0 #0.12 @HEY_HARBIS\n" +
         "▁O Y E ▁JA R VI S :2.0 #0.1 @OYE_JARVIS\n" +
-        "▁HE Y ▁HA R VI S :2.0 #0.15 @HEY_HARVIS\n" +
-        "▁O Y E ▁HA R VI S :2.0 #0.15 @OYE_HARVIS\n"
+        "▁O Y E ▁ Y AR VI S :2.0 #0.1 @OYE_YARVIS\n" +
+        "▁O Y E ▁JA R B IS :2.0 #0.1 @OYE_JARBIS\n" +
+        "▁O Y E ▁HA R VI S :2.0 #0.12 @OYE_HARVIS\n" +
+        "▁O Y E ▁HA R B IS :2.0 #0.12 @OYE_HARBIS\n" +
+        "▁HO LA ▁JA R VI S :2.0 #0.1 @HOLA_JARVIS\n"
     /** Listened for while Jarvis speaks: "stop" cuts it off even when the words are drowned by its own voice. */
     const val STOP_KEYWORD = "▁ST O P :2.0 #0.15 @STOP"
     fun dir(context: Context) = File(context.filesDir, "kws")
@@ -52,6 +60,14 @@ object SpeechModel {
     fun isInstalled(context: Context) = KEEP_FILES.all { File(dir(context), it).exists() }
 }
 
+/** Offline Spanish speech recognition & native Spanish wake-word spotting (Kroko streaming zipformer, ~65 MB). */
+object SpanishSpeechModel {
+    const val URL = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-streaming-zipformer-es-kroko-2025-08-06.tar.bz2"
+    val KEEP_FILES = setOf("encoder.onnx", "decoder.onnx", "joiner.onnx", "tokens.txt")
+    fun dir(context: Context) = File(context.filesDir, "asr-es")
+    fun isInstalled(context: Context) = KEEP_FILES.all { File(dir(context), it).exists() }
+}
+
 /**
  * Owns the microphone. Listens for the wake word, then transcribes the command from the same
  * audio stream, so nothing is lost between "Hey Jarvis" and what follows. Everything runs on
@@ -62,6 +78,7 @@ class VoiceInput(private val context: Context, private val onWake: () -> Unit) {
     private val main = Handler(Looper.getMainLooper())
     @Volatile private var spotter: KeywordSpotter? = null
     @Volatile private var recognizer: OnlineRecognizer? = null
+    @Volatile private var loadedSpanishAsr: Boolean? = null
     @Volatile private var running = false
     /** Set by [release]; a model load still in progress must not bring the microphone back. */
     @Volatile private var released = false
@@ -86,10 +103,13 @@ class VoiceInput(private val context: Context, private val onWake: () -> Unit) {
 
     @Volatile var wakeEnabled = true
 
-    /** Whether wake-word hits should buffer audio for the offline English recognizer instead of returning immediately. */
+    /** Whether wake-word hits should buffer audio for the offline recognizer instead of returning immediately. */
     @Volatile var captureAfterWake = true
 
-    /** Use the phone's echo cancellation so the user can talk over Jarvis. Applies when the microphone next opens. */
+    /** When true, loads [SpanishSpeechModel] and runs native Spanish streaming wake detection alongside [WakeModel]. */
+    @Volatile var spanishMode = false
+
+    /** Kept for compatibility with Settings; audio stays on VOICE_RECOGNITION to prevent call-mode distortion on Samsung devices. */
     @Volatile var echoCancellation = true
 
     // While Jarvis speaks with the microphone open: the words it's saying, so its own echo isn't
@@ -142,7 +162,7 @@ class VoiceInput(private val context: Context, private val onWake: () -> Unit) {
 
     /** Whether the microphone is open. */
     val isListening get() = running
-    val hasWakeWord get() = spotter != null
+    val hasWakeWord get() = spotter != null || (spanishMode && recognizer != null)
 
     /**
      * Keep listening while Jarvis says [spoken], so the user can interrupt by talking (or by saying
@@ -167,6 +187,7 @@ class VoiceInput(private val context: Context, private val onWake: () -> Unit) {
     /** Loads whichever models are installed. Calls [ready] on the main thread with an error message or null. */
     fun load(ready: (error: String?) -> Unit) {
         if (released) return
+        val wantSpanish = spanishMode
         Thread {
             val errors = mutableListOf<String>()
             if (spotter == null && WakeModel.isInstalled(context)) {
@@ -195,19 +216,28 @@ class VoiceInput(private val context: Context, private val onWake: () -> Unit) {
                     errors += "The wake word couldn't start. Try downloading it again in Settings."
                 }
             }
-            if (recognizer == null && SpeechModel.isInstalled(context)) {
+            if (loadedSpanishAsr != null && loadedSpanishAsr != wantSpanish) {
+                val wasRunning = running
+                if (wasRunning) stop()
+                cancelCommand()
+                recognizer?.release()
+                recognizer = null
+                loadedSpanishAsr = null
+            }
+            val modelInstalled = if (wantSpanish) SpanishSpeechModel.isInstalled(context) else SpeechModel.isInstalled(context)
+            val modelDir = if (wantSpanish) SpanishSpeechModel.dir(context) else SpeechModel.dir(context)
+            if (recognizer == null && modelInstalled) {
                 try {
-                    val dir = SpeechModel.dir(context)
                     recognizer = OnlineRecognizer(
                         config = OnlineRecognizerConfig(
                             featConfig = FeatureConfig(sampleRate = SAMPLE_RATE, featureDim = 80),
                             modelConfig = OnlineModelConfig(
                                 transducer = OnlineTransducerModelConfig(
-                                    encoder = File(dir, "encoder.onnx").absolutePath,
-                                    decoder = File(dir, "decoder.onnx").absolutePath,
-                                    joiner = File(dir, "joiner.onnx").absolutePath,
+                                    encoder = File(modelDir, "encoder.onnx").absolutePath,
+                                    decoder = File(modelDir, "decoder.onnx").absolutePath,
+                                    joiner = File(modelDir, "joiner.onnx").absolutePath,
                                 ),
-                                tokens = File(dir, "tokens.txt").absolutePath,
+                                tokens = File(modelDir, "tokens.txt").absolutePath,
                                 numThreads = 2,
                             ),
                             enableEndpoint = true,
@@ -219,15 +249,21 @@ class VoiceInput(private val context: Context, private val onWake: () -> Unit) {
                             ),
                         ),
                     )
+                    loadedSpanishAsr = wantSpanish
                 } catch (e: Throwable) {
                     Log.e(TAG, "speech model failed to load", e)
-                    errors += "Offline speech recognition couldn't start; using Google's instead."
+                    errors += if (wantSpanish) {
+                        "No se pudo iniciar el reconocimiento en español sin conexión; se usará el de Android."
+                    } else {
+                        "Offline speech recognition couldn't start; using Google's instead."
+                    }
                 }
             }
             if (released) {
                 // Turned off while loading: free what was just loaded and stay quiet.
                 spotter?.release(); spotter = null
                 recognizer?.release(); recognizer = null
+                loadedSpanishAsr = null
                 return@Thread
             }
             main.post { if (!released) ready(errors.firstOrNull()) }
@@ -304,19 +340,6 @@ class VoiceInput(private val context: Context, private val onWake: () -> Unit) {
 
     private fun alive(gen: Int) = running && !released && generation == gen
 
-    /** True while the microphone is open in "voice call" mode (echo cancellation on). */
-    @Volatile private var openedWithEcho = false
-
-    /** Last time Jarvis was speaking; echo cancellation stays on a little after, so the end of a sentence is not heard as the user. */
-    @Volatile private var lastSpeakingAt = 0L
-
-    private fun wantsEchoCancellation(): Boolean {
-        if (!echoCancellation) return false
-        val now = SystemClock.elapsedRealtime()
-        if (speakingWords != null) lastSpeakingAt = now
-        return now - lastSpeakingAt < ECHO_HOLD_MS
-    }
-
     private fun isDigitalSilence(pcm: ShortArray, n: Int): Boolean {
         for (i in 0 until n) if (pcm[i].toInt() != 0) return false
         return true
@@ -361,23 +384,20 @@ class VoiceInput(private val context: Context, private val onWake: () -> Unit) {
         }
         var record: AudioRecord? = null
         var wakeStream: OnlineStream? = null
+        var esWakeStream: OnlineStream? = null
+        var esWakeTail = 0
         var streamPhrase = ""
         var echoCanceller: AcousticEchoCanceler? = null
         try {
             val minBuf = AudioRecord.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
-            // The "voice call" source switches on the phone's echo cancellation, so Jarvis's own voice
-            // is largely removed from what the microphone hears and the user can talk over it.
-            // Idle listening uses the plain recognition source: the "voice call" source runs the phone's call-quality noise
-            // suppression and gain control, which flattens quiet or distant speech and makes "Hey Jarvis" much harder to
-            // catch. The call source (with echo cancellation) is used only while Jarvis is talking, so the user can interrupt.
-            val withEcho = wantsEchoCancellation()
-            openedWithEcho = withEcho
-            val source = if (withEcho) MediaRecorder.AudioSource.VOICE_COMMUNICATION else MediaRecorder.AudioSource.VOICE_RECOGNITION
+            // Always use VOICE_RECOGNITION: switching to VOICE_COMMUNICATION flips Samsung/Android audio HALs
+            // into narrowband call mode ("radio" distortion on speaker playback). Software echo filtering in
+            // checkBargeIn() plus optional AcousticEchoCanceler handles interruptions cleanly without call mode.
             record = AudioRecord(
-                source, SAMPLE_RATE,
+                MediaRecorder.AudioSource.VOICE_RECOGNITION, SAMPLE_RATE,
                 AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(minBuf, SAMPLE_RATE / 5 * 2),
             )
-            if (withEcho) echoCanceller = runCatching {
+            if (echoCancellation) echoCanceller = runCatching {
                 if (AcousticEchoCanceler.isAvailable()) AcousticEchoCanceler.create(record.audioSessionId)?.apply { enabled = true } else null
             }.getOrNull()
             if (record.state != AudioRecord.STATE_INITIALIZED) return MicExit.FAILED
@@ -397,8 +417,6 @@ class VoiceInput(private val context: Context, private val onWake: () -> Unit) {
                 errorReads = 0
                 reads++
                 if (reads % 10 == 0 && record.recordingState != AudioRecord.RECORDSTATE_RECORDING) return MicExit.FAILED
-                // Checked every 0.3 s so the call-mode microphone is ready within a moment of Jarvis starting to speak.
-                if (reads % 3 == 0 && wantsEchoCancellation() != openedWithEcho) return MicExit.RESTART
                 if (reads == 10 && micProblemReported) {
                     micProblemReported = false
                     main.post { onMicProblem?.invoke("ok", 0) } // a second of real audio: the microphone is back
@@ -407,14 +425,19 @@ class VoiceInput(private val context: Context, private val onWake: () -> Unit) {
                     // Android hands a blocked app endless exact zeros instead of an error.
                     if (isDigitalSilence(pcm, n)) { if (++zeroReads >= SILENT_READS) return MicExit.BLOCKED } else zeroReads = 0
                 }
-                if (muted) { level = 0f; continue }
+                if (muted) {
+                    level = 0f
+                    esWakeStream?.release(); esWakeStream = null; esWakeTail = 0
+                    continue
+                }
                 val samples = FloatArray(n) { pcm[it] / 32768f }
                 // The room's noise is learnt only while waiting for the wake word, not from a command or Jarvis's own voice.
                 val waiting = speakingWords == null && synchronized(lock) { command == null && !capturing }
                 val rawLevel = if (autoGain) micGain.process(samples, learn = waiting) else rms(samples)
                 val level = rawLevel * gain
                 this.level = (level * 8).coerceAtMost(1f)
-                if (level > maxOf(MIN_SPEECH_LEVEL, noiseFloor * gain * 3)) speechSinceWake = true
+                val speechLike = level > maxOf(MIN_SPEECH_LEVEL, noiseFloor * gain * 3)
+                if (speechLike) speechSinceWake = true
 
                 val (session, backlog) = synchronized(lock) {
                     val c = command
@@ -425,6 +448,7 @@ class VoiceInput(private val context: Context, private val onWake: () -> Unit) {
                     c to c?.pending?.toList()?.also { c.pending.clear() }
                 }
                 if (session != null) {
+                    esWakeStream?.release(); esWakeStream = null; esWakeTail = 0
                     if (!backlog.isNullOrEmpty()) {
                         backlog.forEach { feedCommand(session, it) }
                         // Replayed audio is from the past: the "they've stopped talking" timer starts now.
@@ -437,6 +461,8 @@ class VoiceInput(private val context: Context, private val onWake: () -> Unit) {
                 recent.addLast(samples)
                 while (recent.size > 15) recent.removeFirst()
                 if (checkBargeIn(samples)) continue
+
+                var woke = false
                 val kws = spotter
                 if (kws != null && wakeEnabled && !(speakingWords != null && speakingSaysName)) {
                     val phrase = customWakePhrase
@@ -454,6 +480,7 @@ class VoiceInput(private val context: Context, private val onWake: () -> Unit) {
                         val hit = kws.getResult(stream).keyword
                         if (hit.isNotBlank()) {
                             kws.reset(stream)
+                            esWakeStream?.release(); esWakeStream = null; esWakeTail = 0
                             synchronized(lock) {
                                 afterWake.clear()
                                 capturedPhrase = if (hit == "CUSTOM") phrase else ""
@@ -463,9 +490,52 @@ class VoiceInput(private val context: Context, private val onWake: () -> Unit) {
                             recent.clear()
                             speechSinceWake = false
                             main.post { onWake() }
+                            woke = true
                             break
                         }
                     }
+                }
+                if (woke) continue
+
+                // Native Spanish wake-word spotting via the Spanish Kroko streaming recognizer (VAD-gated for low CPU).
+                val esAsr = recognizer
+                if (spanishMode && loadedSpanishAsr == true && esAsr != null && wakeEnabled && speakingWords == null) {
+                    if (speechLike) {
+                        if (esWakeStream == null) {
+                            esWakeStream = esAsr.createStream("").also { st ->
+                                // Replay the last 0.5 s before speech onset so "Hey/Oye" isn't clipped.
+                                val preRoll = recent.toList().dropLast(1).takeLast(5)
+                                preRoll.forEach { st.acceptWaveform(it, SAMPLE_RATE) }
+                            }
+                        }
+                        esWakeTail = 15 // keep decoding for 1.5 s after speech energy drops
+                    }
+                    val st = esWakeStream
+                    if (st != null) {
+                        st.acceptWaveform(samples, SAMPLE_RATE)
+                        while (esAsr.isReady(st)) esAsr.decode(st)
+                        val heard = esAsr.getResult(st).text
+                        if (matchesSpanishWake(heard, customWakePhrase)) {
+                            esWakeStream = null
+                            st.release()
+                            esWakeTail = 0
+                            synchronized(lock) {
+                                afterWake.clear()
+                                capturedPhrase = customWakePhrase
+                                afterWake.addAll(recent)
+                                capturing = captureAfterWake && recognizer != null
+                            }
+                            recent.clear()
+                            speechSinceWake = false
+                            main.post { onWake() }
+                        } else if (esAsr.isEndpoint(st) || (!speechLike && --esWakeTail <= 0)) {
+                            esWakeStream = null
+                            st.release()
+                            esWakeTail = 0
+                        }
+                    }
+                } else if (esWakeStream != null) {
+                    esWakeStream?.release(); esWakeStream = null; esWakeTail = 0
                 }
             }
         } catch (e: Throwable) {
@@ -478,6 +548,7 @@ class VoiceInput(private val context: Context, private val onWake: () -> Unit) {
             record?.release()
             echoCanceller?.release()
             wakeStream?.release()
+            esWakeStream?.release()
             echoStream?.release(); echoStream = null; echoFor = null
             stopStream?.release(); stopStream = null
         }
@@ -668,10 +739,54 @@ class VoiceInput(private val context: Context, private val onWake: () -> Unit) {
 
         private val LEADING_YES = Regex("^(?i)(?:yes[,.!?]*|s[ií][,.!?]+|sí)\\s+")
 
+        private val SPANISH_WAKE_GREETINGS = setOf(
+            "hey", "ey", "ei", "oye", "hola", "oi", "ay", "hay", "hi", "okey", "ok", "oga", "bony", "oiga",
+        )
+        private val SPANISH_WAKE_EXACT = setOf("jarvis", "jarbis", "yarvis", "yarbis", "harvis", "harbis")
+        private val SPANISH_WAKE_AFTER_GREETING = SPANISH_WAKE_EXACT + setOf("harris", "harri", "charvis", "garvis")
+
+        /**
+         * True when Spanish streaming ASR output [text] contains "Hey Jarvis" / "Oye Jarvis" / "Hola Jarvis" / "Jarvis"
+         * (including common Spanish-accented phonetic transcriptions like "Ey Harris" or "Oye Harri"), or [customPhrase].
+         */
+        fun matchesSpanishWake(text: String, customPhrase: String = ""): Boolean {
+            val ws = words(text).map(::foldSpanish)
+            if (ws.isEmpty()) return false
+            if (customPhrase.isNotBlank()) {
+                val target = words(customPhrase).map(::foldSpanish)
+                if (target.isNotEmpty() && ws.size >= target.size) {
+                    for (start in 0..ws.size - target.size) {
+                        val allMatch = target.indices.all { j ->
+                            val a = ws[start + j]
+                            val b = target[j]
+                            a == b || (b.length >= 4 && editDistance(a, b) <= 1)
+                        }
+                        if (allMatch) return true
+                    }
+                }
+                return false
+            }
+            for (i in ws.indices) {
+                val w = ws[i]
+                if (w.length >= 5 && SPANISH_WAKE_EXACT.any { editDistance(w, it) <= 1 }) return true
+                if (i > 0 && ws[i - 1] in SPANISH_WAKE_GREETINGS && w.length >= 4 &&
+                    SPANISH_WAKE_AFTER_GREETING.any { editDistance(w, it) <= 1 }
+                ) return true
+                if (i + 1 < ws.size) {
+                    val pair = w + ws[i + 1]
+                    if (pair.length >= 5 && SPANISH_WAKE_EXACT.any { editDistance(pair, it) <= 1 }) return true
+                }
+            }
+            return false
+        }
+
+        private fun foldSpanish(w: String): String = w.lowercase()
+            .replace('á', 'a').replace('é', 'e').replace('í', 'i').replace('ó', 'o').replace('ú', 'u').replace('ü', 'u')
+
         /**
          * Removes the wake word (and anything before it) from the front of a transcript, plus Jarvis's
          * own "Yes?" prompt. The recogniser spells the wake word inconsistently ("Jarvis", "Arvis",
-         * "Page Arvis"), so any of the first three words within one letter of "jarvis" counts.
+         * "Page Arvis", "Ey Harris"), so any of the first three words matching wake variants counts.
          */
         fun clean(raw: String, wakePhrase: String = ""): String {
             val words = raw.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
@@ -684,10 +799,14 @@ class VoiceInput(private val context: Context, private val onWake: () -> Unit) {
                     .firstOrNull { heard.take(it) == phrase.takeLast(it) } ?: 0
             } else {
                 for (i in 0 until minOf(3, words.size)) {
-                    val one = letters(words[i])
-                    val two = if (i + 1 < words.size) one + letters(words[i + 1]) else ""
+                    val one = foldSpanish(letters(words[i]))
+                    val prev = if (i > 0) foldSpanish(letters(words[i - 1])) else ""
+                    val two = if (i + 1 < words.size) one + foldSpanish(letters(words[i + 1])) else ""
                     when {
                         one.length >= 4 && editDistance(one, "jarvis") <= 1 -> { cut = i + 1; break }
+                        one.length >= 5 && SPANISH_WAKE_EXACT.any { editDistance(one, it) <= 1 } -> { cut = i + 1; break }
+                        i > 0 && prev in SPANISH_WAKE_GREETINGS && one.length >= 4 &&
+                            SPANISH_WAKE_AFTER_GREETING.any { editDistance(one, it) <= 1 } -> { cut = i + 1; break }
                         two.length >= 5 && editDistance(two, "jarvis") <= 1 -> { cut = i + 2; break } // "jar vis"
                     }
                 }

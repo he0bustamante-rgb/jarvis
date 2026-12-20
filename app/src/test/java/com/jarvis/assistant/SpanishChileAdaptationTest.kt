@@ -288,5 +288,9 @@ class SpanishChileAdaptationTest {
         assertEquals("Qué hora es", VoiceInput.clean("Ey Harris qué hora es"))
         assertEquals("Abre WhatsApp", VoiceInput.clean("Oye Harri, abre WhatsApp"))
         assertEquals("Pon una alarma", VoiceInput.clean("Hola Jarvis pon una alarma"))
+        assertEquals("", VoiceInput.clean("Oye Harri"))
+        assertEquals("", VoiceInput.clean("Hey Jarvis"))
+        assertEquals("", VoiceInput.clean("Sí"))
+        assertEquals("", VoiceInput.clean("Si."))
     }
 }

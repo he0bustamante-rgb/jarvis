@@ -484,7 +484,9 @@ class VoiceInput(private val context: Context, private val onWake: () -> Unit) {
                             synchronized(lock) {
                                 afterWake.clear()
                                 capturedPhrase = if (hit == "CUSTOM") phrase else ""
-                                afterWake.addAll(recent) // includes "Jarvis" itself; clean() strips it from the text
+                                // In Spanish mode, start the command stream fresh after the wake word so stale wake
+                                // audio never triggers an immediate endpoint before the user states their command.
+                                if (!spanishMode) afterWake.addAll(recent)
                                 capturing = captureAfterWake && recognizer != null
                             }
                             recent.clear()
@@ -516,13 +518,15 @@ class VoiceInput(private val context: Context, private val onWake: () -> Unit) {
                         while (esAsr.isReady(st)) esAsr.decode(st)
                         val heard = esAsr.getResult(st).text
                         if (matchesSpanishWake(heard, customWakePhrase)) {
+                            val hasTrailingCommand = clean(heard, customWakePhrase).isNotBlank()
                             esWakeStream = null
                             st.release()
                             esWakeTail = 0
                             synchronized(lock) {
                                 afterWake.clear()
                                 capturedPhrase = customWakePhrase
-                                afterWake.addAll(recent)
+                                // Only replay pre-roll if the user already spoke words after "Hey/Oye Jarvis" in one breath.
+                                if (hasTrailingCommand) afterWake.addAll(recent)
                                 capturing = captureAfterWake && recognizer != null
                             }
                             recent.clear()
@@ -737,7 +741,7 @@ class VoiceInput(private val context: Context, private val onWake: () -> Unit) {
         /** The longest command: long enough for several steps said in one go. */
         const val MAX_COMMAND_MS = 30_000L
 
-        private val LEADING_YES = Regex("^(?i)(?:yes[,.!?]*|s[ií][,.!?]+|sí)\\s+")
+        private val LEADING_YES = Regex("^(?i)(?:yes[,.!?]*|s[ií][,.!?]*)(?:\\s+|$)")
 
         private val SPANISH_WAKE_GREETINGS = setOf(
             "hey", "ey", "ei", "oye", "hola", "oi", "ay", "hay", "hi", "okey", "ok", "oga", "bony", "oiga",

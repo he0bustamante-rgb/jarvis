@@ -231,13 +231,27 @@ class OpenAiCompatibleSession(
             val response = call.execute()
             if (response.code == 404 && gemini && !retried) {
                 val retired = model
+                GeminiModels.markLimited(config, retired, 6 * 60 * 60_000L)
                 GeminiModels.forget(config)
-                val replacement = runCatching { GeminiModels.resolve(http, config) }.getOrNull()
+                val replacement = runCatching { GeminiModels.alternative(http, config, retired) ?: GeminiModels.resolve(http, config) }.getOrNull()
                 if (replacement != null && replacement != retired) {
                     response.close()
                     Log.w("JarvisAPI", "Gemini model $retired is unavailable; using $replacement")
                     model = replacement
                     retried = true
+                    continue
+                }
+            }
+            if (response.code in setOf(502, 503, 504) && gemini && switches < MAX_MODEL_SWITCHES) {
+                // Google free-tier models occasionally return 503 (high demand): temporarily skip it and switch models.
+                GeminiModels.markLimited(config, model, 120_000L)
+                val other = runCatching { GeminiModels.alternative(http, config, model) }.getOrNull()
+                if (other != null) {
+                    response.close()
+                    Log.w("JarvisAPI", "Gemini model $model returned HTTP ${response.code}; using $other")
+                    status?.invoke("$model está saturado, cambiando a $other…")
+                    model = other
+                    switches++
                     continue
                 }
             }

@@ -483,13 +483,18 @@ class JarvisService : Service() {
             // Keeps transcribing from the wake word on, so "Hey Jarvis, call mum" works in one breath.
             voice.listenForCommand(if (followUp) FOLLOW_UP_MS else 7000) { text -> onHeard(text, followUp, interrupted) }
             if (promptIfQuiet) main.postDelayed({
-                // Not muted: if the user starts talking over it, nothing is lost (a stray "yes" is stripped).
                 if (state == State.LISTENING_COMMAND && !voice.speechSinceWake && voice.partialText.isEmpty()) {
                     val prompt = wakePrompt()
+                    voice.muted = true
                     island { it.speaking(prompt) { speaker.level() } }
-                    speaker.speak(prompt) { island { if (it.isShowing) it.speakingDone() } }
+                    speaker.speak(prompt) {
+                        main.postDelayed({
+                            if (!destroyed) voice.muted = false
+                            island { if (it.isShowing) it.speakingDone() }
+                        }, 200L)
+                    }
                 }
-            }, 700)
+            }, 450)
         } else if (settings.aiMode == AiMode.OFFLINE || locked) {
             state = State.IDLE
             resumeListening()

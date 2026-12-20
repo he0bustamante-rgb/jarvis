@@ -244,4 +244,6 @@
     <string name="steps_load_failed">Couldn’t load the recorded steps.</string>
     <string name="no_steps">No steps were recorded for this task.</string>
     <string name="step_of">Step %1$d of %2$d\n\n%3$s</string>
+    <string name="lang_es">Spanish · system recognition</string>
+    <string name="lang_es_hint">Uses Android speech recognition (may require internet) and the Spanish system voice. The wake phrase remains Hey Jarvis.</string>
 </resources>
